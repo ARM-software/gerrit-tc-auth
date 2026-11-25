@@ -50,6 +50,8 @@ The query uses the originating request even when Gerrit evaluates another accoun
 
 ## Initial module
 
+The [policy configuration specification](policy-configuration.md) defines file locations, keys, defaults, reload behaviour and consultation points.
+
 - **Integration.** Install the JAR in the site library and bind a `PermissionBackend` wrapper through `gerrit.installModule`. Delegate ACL decisions to Gerrit. Enforce the origin limit on project, ref and change checks, including impersonation, absent users, proposed changes, ref filtering and bulk/conditional checks. Cover HTTP and SSH Git, REST, searches, listings and Gitiles. Direct repository access inside a plugin needs a check at the plugin operation.
 - **Origin.** Use the socket peer for direct SSH and direct HTTP. Accept the client address derived from `X-Forwarded-For` only on a proxy listener isolated to trusted proxies that sanitise the header. Include anonymous HTTP. Give approved server maintenance and offline batch work explicit scopes. A missing peer, a plugin identity or dispatch to a worker thread does not establish local trust.
 - **Classification.** Preserve inherited `classification` and `removeInheritedClassification` in `refs/meta/config:project.config`. Use the site-managed catalogue at a configurable path. Reload newer files periodically into a validated snapshot and retain the last good snapshot on reload failure. Within each profile, the longest matching IPv4 or IPv6 prefix determines access. Across profiles, the most restrictive result wins. For classified projects, an unknown profile, unavailable origin or catalogue, or unmatched address yields `NONE`. A confirmed unclassified project adds no classification restriction.
