@@ -8,6 +8,8 @@ package com.googlesource.modules.tcauth;
 import java.net.InetAddress;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Explicit origin scopes for request continuations and trusted server work. */
 public final class OriginContext {
@@ -34,7 +36,12 @@ public final class OriginContext {
   }
 
   public static Scope withUnknown() {
-    return install(UNKNOWN);
+    return install(new Origin(null, false));
+  }
+
+  static boolean firstDiagnostic(String key) {
+    Origin origin = CURRENT.get();
+    return origin == null || origin.diagnostics.add(key);
   }
 
   /** Restore a captured origin on a worker; never infer trust from a missing peer. */
@@ -51,6 +58,7 @@ public final class OriginContext {
   public static final class Origin {
     private final InetAddress address;
     private final boolean internal;
+    private final Set<String> diagnostics = ConcurrentHashMap.newKeySet();
 
     private Origin(InetAddress address, boolean internal) {
       this.address = address;

@@ -6,6 +6,7 @@
 package com.googlesource.modules.tcauth;
 
 import com.google.common.collect.Multimap;
+import com.google.common.flogger.FluentLogger;
 import com.google.gerrit.entities.Project;
 import com.google.gerrit.server.config.ConfigUpdatedEvent;
 import com.google.gerrit.server.config.GerritConfigListener;
@@ -19,6 +20,7 @@ import org.eclipse.jgit.lib.Config;
 /** Independent opt-in compatibility policy. */
 @Singleton
 final class SubnetPolicy implements GerritConfigListener {
+  private static final FluentLogger logger = FluentLogger.forEnclosingClass();
   private final boolean enabled;
   private final Provider<GlobalIpPolicyProvider> global;
   private final Provider<ProjectIpPolicyProvider> projects;
@@ -46,9 +48,33 @@ final class SubnetPolicy implements GerritConfigListener {
     if (address.isEmpty()) return false;
     var site = global.get().get();
     if (!site.valid()) return false;
-    return IpSubnetPolicyEvaluator.evaluate(
-            address.get(), site.effectivePolicy(project), projects.get().get(project))
-        .allow();
+    IpSubnetPolicyEvaluator.Evaluation evaluation =
+        IpSubnetPolicyEvaluator.evaluate(
+            address.get(), site.effectivePolicy(project), projects.get().get(project));
+    reportDiagnostic(project, address.get(), evaluation);
+    return evaluation.allow();
+  }
+
+  static void reportDiagnostic(
+      Project.NameKey project,
+      java.net.InetAddress address,
+      IpSubnetPolicyEvaluator.Evaluation evaluation) {
+    switch (evaluation.reason()) {
+      case ALLOW_INVALID_PROJECT_POLICY_LOG_ONLY:
+      case ALLOW_LOG_ONLY_PROJECT_BLOCK:
+      case ALLOW_LOG_ONLY_PROJECT_ALLOW_MISS:
+        if (OriginContext.firstDiagnostic(project.get() + "\0" + evaluation.reason())) {
+          logger.atInfo().log(
+              "subnet_policy=log_only project=%s client_ip=%s reason=%s rule=%s",
+              GitAudit.safeField(project.get()),
+              address.getHostAddress(),
+              evaluation.reason(),
+              evaluation.matchedRule().map(GitAudit::safeField).orElse("unavailable"));
+        }
+        break;
+      default:
+        break;
+    }
   }
 
   @Override
