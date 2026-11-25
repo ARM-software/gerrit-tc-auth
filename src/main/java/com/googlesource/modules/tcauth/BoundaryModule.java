@@ -11,6 +11,7 @@ import com.google.gerrit.extensions.restapi.RestModifyView;
 import com.google.gerrit.server.git.validators.CommitValidationListener;
 import com.google.gerrit.server.git.validators.MergeValidationListener;
 import com.google.gerrit.server.git.validators.RefOperationValidationListener;
+import com.google.gerrit.server.validators.ProjectCreationValidationListener;
 import com.google.gerrit.server.restapi.project.SetParent;
 import com.google.inject.AbstractModule;
 import com.google.inject.matcher.AbstractMatcher;
@@ -24,6 +25,8 @@ public final class BoundaryModule extends AbstractModule {
     DynamicSet.bind(binder(), RefOperationValidationListener.class).to(ConfigRefGuard.class);
     DynamicSet.bind(binder(), CommitValidationListener.class).to(ClassificationValidator.class);
     DynamicSet.bind(binder(), MergeValidationListener.class).to(ClassificationValidator.class);
+    DynamicSet.bind(binder(), ProjectCreationValidationListener.class)
+        .to(ProjectCreationGuard.class);
     ParentUpdateInterceptor parent = new ParentUpdateInterceptor();
     requestInjection(parent);
     bindInterceptor(
