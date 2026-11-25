@@ -27,7 +27,8 @@ public final class ProjectCreationGuard implements ProjectCreationValidationList
   public void validateNewProject(CreateProjectArgs args) throws ValidationException {
     Project.NameKey parent = args.newParent == null ? allProjects : args.newParent;
     if (policy.forCurrentRequest(parent) != Access.WRITE) {
-      throw new ValidationException("Trade compliance policy denies project creation under this parent");
+      throw new ValidationException(
+          "Trade compliance policy denies project creation under this parent");
     }
   }
 }

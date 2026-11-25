@@ -106,3 +106,16 @@ Set `tradeCompliance.enableSubnetPolicy` to enable the separate
 `[plugin "access-ipsubnet"]` project settings. Both subnet policy and the
 classification policy must permit access. Use `gerrit reload-config`
 after changing the compatibility site file.
+
+In the site file, use repeated `allowedSubnet` and `blockedSubnet` keys
+under `[global]` or `[project "<name>"]`. Global and named-project lists
+are combined. A matching block denies the request. If the allow list is
+nonempty, the client must also match an allow entry. A missing initial
+site file permits project-only configuration. An unreadable or invalid
+replacement retains the last valid site policy.
+
+In project.config, the inherited `[plugin "access-ipsubnet"]` section
+accepts `enabled`, `mode`, `allowedSubnet` and `blockedSubnet`. Project
+rules default to disabled. With `mode = LOG_ONLY`, a project rule that
+would deny access emits an informational diagnostic. Site rules and
+classification profiles still enforce their decisions.
