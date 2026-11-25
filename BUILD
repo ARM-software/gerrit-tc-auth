@@ -17,5 +17,8 @@ gerrit_plugin_tests(
     name = "tcauth_tests",
     size = "small",
     srcs = glob(["src/test/java/**/*.java"]),
-    deps = [":tcauth__plugin"],
+    deps = [
+        ":tcauth__plugin",
+        "@external_deps//:aopalliance_aopalliance",
+    ],
 )

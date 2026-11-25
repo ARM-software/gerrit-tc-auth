@@ -18,6 +18,10 @@ import com.google.gerrit.server.IdentifiedUser;
 import com.google.gerrit.server.permissions.DefaultPermissionBackend;
 import com.google.gerrit.server.permissions.PermissionBackend;
 import com.google.gerrit.server.permissions.ProjectPermission;
+import com.google.gerrit.server.permissions.RefPermission;
+import com.google.gerrit.server.permissions.ChangePermission;
+import com.google.gerrit.server.IdentifiedUser.ImpersonationPermissionMode;
+import java.util.Collections;
 import java.util.EnumSet;
 import org.junit.Test;
 
@@ -47,5 +51,35 @@ public class TcPermissionBackendTest {
         .containsExactly(ProjectPermission.READ);
     assertThrows(AuthException.class, () -> scoped.check(ProjectPermission.WRITE_CONFIG));
     scoped.check(ProjectPermission.READ);
+  }
+  @Test
+  public void readOnlyAppliesToRefsProposedChangesAndImpersonation() throws Exception {
+    DefaultPermissionBackend delegate = mock(DefaultPermissionBackend.class);
+    PermissionBackend.WithUser baseUser = mock(PermissionBackend.WithUser.class);
+    PermissionBackend.ForProject baseProject = mock(PermissionBackend.ForProject.class);
+    PermissionBackend.ForRef baseRef = mock(PermissionBackend.ForRef.class);
+    PermissionBackend.ForChange baseChange = mock(PermissionBackend.ForChange.class);
+    RepositoryPolicyAccess policy = mock(RepositoryPolicyAccess.class);
+    CurrentUser actor = mock(CurrentUser.class);
+    CurrentUser real = mock(CurrentUser.class);
+    Project.NameKey project = Project.nameKey("secret");
+    when(actor.getRealUser()).thenReturn(real);
+    when(delegate.user(actor, ImpersonationPermissionMode.REAL_USER)).thenReturn(baseUser);
+    when(baseUser.project(project)).thenReturn(baseProject);
+    when(baseProject.ref("refs/heads/main")).thenReturn(baseRef);
+    when(baseRef.changeToBeCreated(true)).thenReturn(baseChange);
+    when(policy.forCurrentRequest(project, real)).thenReturn(Access.READ);
+    when(baseRef.test(EnumSet.of(RefPermission.READ, RefPermission.UPDATE))).thenReturn(EnumSet.of(RefPermission.READ, RefPermission.UPDATE));
+    when(baseChange.test(Collections.singleton(ChangePermission.SUBMIT))).thenReturn(Collections.singleton(ChangePermission.SUBMIT));
+    TcPermissionBackend backend = new TcPermissionBackend(delegate, policy, () -> actor, mock(IdentifiedUser.GenericFactory.class));
+    PermissionBackend.ForRef ref = backend.user(actor, ImpersonationPermissionMode.REAL_USER).project(project).ref("refs/heads/main");
+    assertThat(ref.test(EnumSet.of(RefPermission.READ, RefPermission.UPDATE))).containsExactly(RefPermission.READ);
+    assertThrows(AuthException.class, () -> ref.check(RefPermission.UPDATE));
+    assertThat(ref.testCond(RefPermission.UPDATE).value()).isFalse();
+    assertThat(ref.changeToBeCreated(true).test(ChangePermission.SUBMIT)).isFalse();
+    assertThrows(AuthException.class, () -> ref.changeToBeCreated(true).check(ChangePermission.SUBMIT));
+    when(policy.forCurrentRequest(project, real)).thenReturn(Access.NONE);
+    assertThat(backend.user(actor, ImpersonationPermissionMode.REAL_USER).project(project)
+        .filter(Collections.emptyList(), null, PermissionBackend.RefFilterOptions.defaults())).isEmpty();
   }
 }
