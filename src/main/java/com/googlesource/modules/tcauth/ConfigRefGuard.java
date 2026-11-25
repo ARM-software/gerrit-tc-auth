@@ -27,8 +27,11 @@ public final class ConfigRefGuard implements RefOperationValidationListener {
   private final ProjectConfig.Factory configs;
 
   @Inject
-  public ConfigRefGuard(TradeComplianceCapability capability, RepositoryPolicyAccess policy,
-      GitRepositoryManager repositories, ProjectConfig.Factory configs) {
+  public ConfigRefGuard(
+      TradeComplianceCapability capability,
+      RepositoryPolicyAccess policy,
+      GitRepositoryManager repositories,
+      ProjectConfig.Factory configs) {
     this.capability = capability;
     this.policy = policy;
     this.repositories = repositories;
@@ -36,25 +39,33 @@ public final class ConfigRefGuard implements RefOperationValidationListener {
   }
 
   @Override
-  public List<ValidationMessage> onRefOperation(RefReceivedEvent event)
-      throws ValidationException {
+  public List<ValidationMessage> onRefOperation(RefReceivedEvent event) throws ValidationException {
     if (!RefNames.REFS_CONFIG.equals(event.getRefName())) return Collections.emptyList();
     boolean changed;
     try (Repository repository = repositories.openRepository(event.getProjectNameKey());
         RevWalk walk = new RevWalk(repository)) {
       ProjectConfig oldConfig = configs.create(event.getProjectNameKey());
       ProjectConfig newConfig = configs.create(event.getProjectNameKey());
-      oldConfig.load(walk, ObjectId.zeroId().equals(event.command.getOldId())
-          ? null : walk.parseCommit(event.command.getOldId()));
-      newConfig.load(walk, ObjectId.zeroId().equals(event.command.getNewId())
-          ? null : walk.parseCommit(event.command.getNewId()));
+      oldConfig.load(
+          walk,
+          ObjectId.zeroId().equals(event.command.getOldId())
+              ? null
+              : walk.parseCommit(event.command.getOldId()));
+      newConfig.load(
+          walk,
+          ObjectId.zeroId().equals(event.command.getNewId())
+              ? null
+              : walk.parseCommit(event.command.getNewId()));
       changed = ClassificationValidator.changed(oldConfig, newConfig);
     } catch (Exception e) {
       throw new ValidationException("Cannot validate project configuration", e);
     }
-    if (changed && (event.user == null || !capability.canEdit(event.user)
-        || policy.forCurrentRequest(event.getProjectNameKey(), event.user) != Access.WRITE)) {
-      throw new ValidationException("Project configuration updates require Trade Compliance authority and write access");
+    if (changed
+        && (event.user == null
+            || !capability.canEdit(event.user)
+            || policy.forCurrentRequest(event.getProjectNameKey(), event.user) != Access.WRITE)) {
+      throw new ValidationException(
+          "Project configuration updates require Trade Compliance authority and write access");
     }
     return Collections.emptyList();
   }

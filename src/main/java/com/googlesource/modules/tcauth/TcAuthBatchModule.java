@@ -12,7 +12,8 @@ import com.google.inject.name.Names;
 
 /** Batch module retains the same fail-closed policy as interactive requests. */
 public final class TcAuthBatchModule extends AbstractModule {
-  @Override protected void configure() {
+  @Override
+  protected void configure() {
     bind(PermissionBackend.class).to(TcPermissionBackend.class).in(Scopes.SINGLETON);
     bind(Catalogue.class).asEagerSingleton();
     bindConstant().annotatedWith(Names.named("tcAuthBatch")).to(true);

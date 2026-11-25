@@ -5,4 +5,8 @@
 
 package com.googlesource.modules.tcauth;
 
-public enum Channel { EMAIL, SLACK, WEBHOOK }
+public enum Channel {
+  EMAIL,
+  SLACK,
+  WEBHOOK
+}

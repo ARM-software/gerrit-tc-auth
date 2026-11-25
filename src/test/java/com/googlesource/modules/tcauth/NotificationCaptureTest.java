@@ -61,18 +61,28 @@ public class NotificationCaptureTest {
     assertThat(current.generation()).isGreaterThan(captured.generation());
     assertThat(captured.disclosure()).isEqualTo(Disclosure.FULL);
     assertThat(captured.destination()).isEqualTo(destination);
-    assertThat(access.forProject(project, Channel.WEBHOOK, "https://example.org/other").disclosure())
+    assertThat(
+            access.forProject(project, Channel.WEBHOOK, "https://example.org/other").disclosure())
         .isEqualTo(Disclosure.METADATA_ONLY);
-    assertThat(access.forProject(project, Channel.WEBHOOK, "https://user@example.org/events").disclosure())
+    assertThat(
+            access
+                .forProject(project, Channel.WEBHOOK, "https://user@example.org/events")
+                .disclosure())
         .isEqualTo(Disclosure.DENY);
-    assertThat(access.forProject(project, Channel.WEBHOOK, "https://example.org/a/%2e%2e/events").disclosure())
+    assertThat(
+            access
+                .forProject(project, Channel.WEBHOOK, "https://example.org/a/%2e%2e/events")
+                .disclosure())
         .isEqualTo(Disclosure.DENY);
 
     when(config.getStringList("classification")).thenReturn(new String[] {"unknown"});
-    assertThat(access.forProject(project, Channel.SLACK, null).disclosure()).isEqualTo(Disclosure.DENY);
+    assertThat(access.forProject(project, Channel.SLACK, null).disclosure())
+        .isEqualTo(Disclosure.DENY);
     when(config.getStringList("classification")).thenReturn(new String[] {""});
-    assertThat(access.forProject(project, Channel.EMAIL, null).disclosure()).isEqualTo(Disclosure.DENY);
+    assertThat(access.forProject(project, Channel.EMAIL, null).disclosure())
+        .isEqualTo(Disclosure.DENY);
     when(config.getStringList("classification")).thenReturn(new String[0]);
-    assertThat(access.forProject(project, Channel.EMAIL, null).disclosure()).isEqualTo(Disclosure.FULL);
+    assertThat(access.forProject(project, Channel.EMAIL, null).disclosure())
+        .isEqualTo(Disclosure.FULL);
   }
 }

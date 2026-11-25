@@ -6,4 +6,8 @@
 package com.googlesource.modules.tcauth;
 
 /** Upper bound on repository access. */
-public enum Access { NONE, READ, WRITE }
+public enum Access {
+  NONE,
+  READ,
+  WRITE
+}

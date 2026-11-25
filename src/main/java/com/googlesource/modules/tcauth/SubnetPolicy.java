@@ -25,10 +25,17 @@ final class SubnetPolicy implements GerritConfigListener {
   private final RepositoryOriginAccess origin;
   private final boolean batch;
 
-  @Inject SubnetPolicy(@GerritServerConfig Config config, Provider<GlobalIpPolicyProvider> global,
-      Provider<ProjectIpPolicyProvider> projects, RepositoryOriginAccess origin, @Named("tcAuthBatch") boolean batch) {
+  @Inject
+  SubnetPolicy(
+      @GerritServerConfig Config config,
+      Provider<GlobalIpPolicyProvider> global,
+      Provider<ProjectIpPolicyProvider> projects,
+      RepositoryOriginAccess origin,
+      @Named("tcAuthBatch") boolean batch) {
     enabled = config.getBoolean("tradeCompliance", null, "enableSubnetPolicy", false);
-    this.global = global; this.projects = projects; this.origin = origin;
+    this.global = global;
+    this.projects = projects;
+    this.origin = origin;
     this.batch = batch;
     if (enabled) global.get();
   }
@@ -39,10 +46,14 @@ final class SubnetPolicy implements GerritConfigListener {
     if (address.isEmpty()) return false;
     var site = global.get().get();
     if (!site.valid()) return false;
-    return IpSubnetPolicyEvaluator.evaluate(address.get(), site.effectivePolicy(project), projects.get().get(project)).allow();
+    return IpSubnetPolicyEvaluator.evaluate(
+            address.get(), site.effectivePolicy(project), projects.get().get(project))
+        .allow();
   }
 
-  @Override public Multimap<ConfigUpdatedEvent.UpdateResult, ConfigUpdatedEvent.ConfigUpdateEntry> configUpdated(ConfigUpdatedEvent event) {
+  @Override
+  public Multimap<ConfigUpdatedEvent.UpdateResult, ConfigUpdatedEvent.ConfigUpdateEntry>
+      configUpdated(ConfigUpdatedEvent event) {
     return enabled ? global.get().configUpdated(event) : ConfigUpdatedEvent.NO_UPDATES;
   }
 }

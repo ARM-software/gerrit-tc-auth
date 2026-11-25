@@ -18,7 +18,8 @@ import java.util.Optional;
 import org.junit.Test;
 
 public class ClassificationResolverTest {
-  @Test public void inheritanceAppliesRemovalsBeforeAdditionsAndRejectsMissingParents() {
+  @Test
+  public void inheritanceAppliesRemovalsBeforeAdditionsAndRejectsMissingParents() {
     ProjectCache cache = mock(ProjectCache.class);
     AllProjectsName root = new AllProjectsName("All-Projects");
     Project.NameKey parent = Project.nameKey("parent");
@@ -32,8 +33,12 @@ public class ClassificationResolverTest {
     assertThat(resolver.resolve(child)).isEmpty();
   }
 
-  private static void state(ProjectCache cache, Project.NameKey name, Project.NameKey parent,
-      String[] additions, String[] removals) {
+  private static void state(
+      ProjectCache cache,
+      Project.NameKey name,
+      Project.NameKey parent,
+      String[] additions,
+      String[] removals) {
     ProjectState state = mock(ProjectState.class);
     Project project = mock(Project.class);
     PluginConfig config = mock(PluginConfig.class);

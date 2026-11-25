@@ -13,6 +13,7 @@ import java.util.Set;
 /** Captures a notification decision against a single catalogue generation. */
 public final class NotificationAccess {
   public record Decision(Disclosure disclosure, long generation, String destination) {}
+
   private final ClassificationResolver resolver;
   private final Catalogue catalogue;
 
@@ -25,7 +26,8 @@ public final class NotificationAccess {
   public Decision forProject(Project.NameKey project, Channel channel, String destination) {
     Catalogue.Snapshot snapshot = catalogue.snapshot();
     Optional<Set<String>> ids = resolver.resolve(project);
-    Disclosure result = ids.isPresent() ? snapshot.notification(ids.get(), channel, destination) : Disclosure.DENY;
+    Disclosure result =
+        ids.isPresent() ? snapshot.notification(ids.get(), channel, destination) : Disclosure.DENY;
     return new Decision(result, snapshot.generation(), destination);
   }
 }

@@ -22,7 +22,8 @@ import java.util.EnumSet;
 import org.junit.Test;
 
 public class TcPermissionBackendTest {
-  @Test public void readOnlyPolicyRestrictsWritesAndAbsentUserUsesItsOwnGroups() throws Exception {
+  @Test
+  public void readOnlyPolicyRestrictsWritesAndAbsentUserUsesItsOwnGroups() throws Exception {
     DefaultPermissionBackend delegate = mock(DefaultPermissionBackend.class);
     PermissionBackend.WithUser baseUser = mock(PermissionBackend.WithUser.class);
     PermissionBackend.ForProject baseProject = mock(PermissionBackend.ForProject.class);
@@ -34,10 +35,13 @@ public class TcPermissionBackendTest {
     when(users.create(account)).thenReturn(absent);
     when(delegate.absentUser(account)).thenReturn(baseUser);
     when(baseUser.project(project)).thenReturn(baseProject);
-    when(policy.decision(project, absent)).thenReturn(new RepositoryPolicyAccess.Decision(Access.READ, "test", "X", "1", "192.0.2.1"));
+    when(policy.decision(project, absent))
+        .thenReturn(
+            new RepositoryPolicyAccess.Decision(Access.READ, "test", "X", "1", "192.0.2.1"));
     when(baseProject.test(EnumSet.of(ProjectPermission.READ, ProjectPermission.WRITE_CONFIG)))
         .thenReturn(EnumSet.of(ProjectPermission.READ, ProjectPermission.WRITE_CONFIG));
-    TcPermissionBackend backend = new TcPermissionBackend(delegate, policy, () -> mock(CurrentUser.class), users);
+    TcPermissionBackend backend =
+        new TcPermissionBackend(delegate, policy, () -> mock(CurrentUser.class), users);
     PermissionBackend.ForProject scoped = backend.absentUser(account).project(project);
     assertThat(scoped.test(EnumSet.of(ProjectPermission.READ, ProjectPermission.WRITE_CONFIG)))
         .containsExactly(ProjectPermission.READ);

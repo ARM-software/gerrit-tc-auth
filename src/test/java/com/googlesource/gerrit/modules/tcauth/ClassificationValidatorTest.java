@@ -6,34 +6,46 @@
 package com.googlesource.gerrit.modules.tcauth;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.junit.Assert.assertThrows;
 
+import com.google.gerrit.entities.BranchNameKey;
 import com.google.gerrit.entities.Project;
-import com.google.gerrit.server.config.PluginConfig;
-import com.google.gerrit.server.project.ProjectConfig;
-import com.google.gerrit.server.project.ProjectState;
+import com.google.gerrit.entities.RefNames;
 import com.google.gerrit.server.IdentifiedUser;
+import com.google.gerrit.server.config.PluginConfig;
 import com.google.gerrit.server.git.CodeReviewCommit;
 import com.google.gerrit.server.git.validators.MergeValidationException;
-import com.google.gerrit.entities.BranchNameKey;
-import com.google.gerrit.entities.RefNames;
+import com.google.gerrit.server.project.ProjectConfig;
+import com.google.gerrit.server.project.ProjectState;
 import com.googlesource.modules.tcauth.Access;
+import com.googlesource.modules.tcauth.ClassificationValidator;
 import com.googlesource.modules.tcauth.RepositoryPolicyAccess;
 import com.googlesource.modules.tcauth.TradeComplianceCapability;
 import org.eclipse.jgit.lib.Repository;
-import com.googlesource.modules.tcauth.ClassificationValidator;
 import org.junit.Test;
 
 public class ClassificationValidatorTest {
   @Test
   public void comparesAssignmentsRemovalsAndParent() {
     ProjectConfig oldConfig = config("parent", new String[] {"A"}, new String[] {"B"});
-    assertThat(ClassificationValidator.changed(oldConfig, config("parent", new String[] {"A"}, new String[] {"B"}))).isFalse();
-    assertThat(ClassificationValidator.changed(oldConfig, config("parent", new String[] {"C"}, new String[] {"B"}))).isTrue();
-    assertThat(ClassificationValidator.changed(oldConfig, config("parent", new String[] {"A"}, new String[0]))).isTrue();
-    assertThat(ClassificationValidator.changed(oldConfig, config("other", new String[] {"A"}, new String[] {"B"}))).isTrue();
+    assertThat(
+            ClassificationValidator.changed(
+                oldConfig, config("parent", new String[] {"A"}, new String[] {"B"})))
+        .isFalse();
+    assertThat(
+            ClassificationValidator.changed(
+                oldConfig, config("parent", new String[] {"C"}, new String[] {"B"})))
+        .isTrue();
+    assertThat(
+            ClassificationValidator.changed(
+                oldConfig, config("parent", new String[] {"A"}, new String[0])))
+        .isTrue();
+    assertThat(
+            ClassificationValidator.changed(
+                oldConfig, config("other", new String[] {"A"}, new String[] {"B"})))
+        .isTrue();
   }
 
   @Test
@@ -53,12 +65,14 @@ public class ClassificationValidatorTest {
     CodeReviewCommit.CodeReviewRevWalk walk = mock(CodeReviewCommit.CodeReviewRevWalk.class);
     CodeReviewCommit commit = mock(CodeReviewCommit.class);
     BranchNameKey branch = BranchNameKey.create(name, RefNames.REFS_CONFIG);
-    assertThrows(MergeValidationException.class,
+    assertThrows(
+        MergeValidationException.class,
         () -> validator.onPreMerge(repo, walk, commit, state, branch, null, caller));
     when(factory.create(name)).thenReturn(before, after);
     when(capability.canEdit(caller)).thenReturn(true);
     when(policy.forCurrentRequest(name, caller)).thenReturn(Access.READ);
-    assertThrows(MergeValidationException.class,
+    assertThrows(
+        MergeValidationException.class,
         () -> validator.onPreMerge(repo, walk, commit, state, branch, null, caller));
     when(factory.create(name)).thenReturn(before, after);
     when(policy.forCurrentRequest(name, caller)).thenReturn(Access.WRITE);

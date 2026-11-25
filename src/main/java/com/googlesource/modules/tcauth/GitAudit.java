@@ -8,8 +8,8 @@ package com.googlesource.modules.tcauth;
 import com.google.common.flogger.FluentLogger;
 import com.google.gerrit.entities.Project;
 import com.google.gerrit.server.CurrentUser;
-import com.google.gerrit.server.permissions.ProjectPermission;
 import com.google.gerrit.server.logging.TraceContext;
+import com.google.gerrit.server.permissions.ProjectPermission;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -19,16 +19,24 @@ public final class GitAudit {
   private static final ThreadLocal<ProjectPermission> HTTP_SERVICE = new ThreadLocal<>();
 
   static void setHttpService(ProjectPermission permission) {
-    if (permission == null) HTTP_SERVICE.remove(); else HTTP_SERVICE.set(permission);
+    if (permission == null) HTTP_SERVICE.remove();
+    else HTTP_SERVICE.set(permission);
   }
 
-  static ProjectPermission httpService() { return HTTP_SERVICE.get(); }
+  static ProjectPermission httpService() {
+    return HTTP_SERVICE.get();
+  }
 
   static String service(ProjectPermission permission) {
-    List<String> frames = StackWalker.getInstance().walk(stream -> stream
-        .map(f -> f.getClassName() + "#" + f.getMethodName())
-        .collect(Collectors.toList()));
-    if (permission == ProjectPermission.ACCESS && sshLookupService(Thread.currentThread().getName(), frames) != null) {
+    List<String> frames =
+        StackWalker.getInstance()
+            .walk(
+                stream ->
+                    stream
+                        .map(f -> f.getClassName() + "#" + f.getMethodName())
+                        .collect(Collectors.toList()));
+    if (permission == ProjectPermission.ACCESS
+        && sshLookupService(Thread.currentThread().getName(), frames) != null) {
       return "com.google.gerrit.server.args4j.ProjectHandler#parseArguments";
     }
     return frames.stream().filter(f -> matches(f, permission)).findFirst().orElse(null);
@@ -36,7 +44,8 @@ public final class GitAudit {
 
   public static ProjectPermission sshLookupService(String threadName, List<String> frames) {
     if (!frames.contains("com.google.gerrit.server.args4j.ProjectHandler#parseArguments")
-        || !frames.contains("com.google.gerrit.sshd.AbstractGitCommand$1#executeParseCommand")) return null;
+        || !frames.contains("com.google.gerrit.sshd.AbstractGitCommand$1#executeParseCommand"))
+      return null;
     if (threadName.startsWith("SSH git-upload-pack ")) return ProjectPermission.RUN_UPLOAD_PACK;
     if (threadName.startsWith("SSH git-receive-pack ")) return ProjectPermission.RUN_RECEIVE_PACK;
     return null;
@@ -64,22 +73,48 @@ public final class GitAudit {
     return false;
   }
 
-  static void denied(String frame, ProjectPermission permission, Project.NameKey project,
-      CurrentUser user, RepositoryPolicyAccess.Decision decision) {
+  static void denied(
+      String frame,
+      ProjectPermission permission,
+      Project.NameKey project,
+      CurrentUser user,
+      RepositoryPolicyAccess.Decision decision) {
     if (permission == ProjectPermission.ACCESS) {
-      permission = frame.contains(".httpd.") ? HTTP_SERVICE.get()
-          : sshLookupService(Thread.currentThread().getName(), StackWalker.getInstance().walk(stream -> stream
-              .map(f -> f.getClassName() + "#" + f.getMethodName()).collect(Collectors.toList())));
+      permission =
+          frame.contains(".httpd.")
+              ? HTTP_SERVICE.get()
+              : sshLookupService(
+                  Thread.currentThread().getName(),
+                  StackWalker.getInstance()
+                      .walk(
+                          stream ->
+                              stream
+                                  .map(f -> f.getClassName() + "#" + f.getMethodName())
+                                  .collect(Collectors.toList())));
     }
     String transport = frame.contains(".httpd.") ? "http" : "ssh";
-    String service = permission == ProjectPermission.RUN_UPLOAD_PACK ? "git-upload-pack" : "git-receive-pack";
-    String account = user != null && user.isIdentifiedUser()
-        ? user.getAccountId().toString() : "anonymous-or-unavailable";
-    String traces = TraceContext.getTraceIds().isEmpty() ? "unavailable"
-        : String.join(",", new java.util.TreeSet<>(TraceContext.getTraceIds()));
-    logger.atWarning().log("outcome=policy_denied trace=%s transport=%s service=%s project=%s account=%s client_ip=%s required=%s effective=%s reason=%s classifications=%s generation=%s",
-        safeField(traces), transport, service, safeField(project.get()), account, decision.address,
-        permission == ProjectPermission.RUN_UPLOAD_PACK ? "READ" : "WRITE", decision.access,
-        decision.reason, safeField(decision.classifications), decision.generation);
+    String service =
+        permission == ProjectPermission.RUN_UPLOAD_PACK ? "git-upload-pack" : "git-receive-pack";
+    String account =
+        user != null && user.isIdentifiedUser()
+            ? user.getAccountId().toString()
+            : "anonymous-or-unavailable";
+    String traces =
+        TraceContext.getTraceIds().isEmpty()
+            ? "unavailable"
+            : String.join(",", new java.util.TreeSet<>(TraceContext.getTraceIds()));
+    logger.atWarning().log(
+        "outcome=policy_denied trace=%s transport=%s service=%s project=%s account=%s client_ip=%s required=%s effective=%s reason=%s classifications=%s generation=%s",
+        safeField(traces),
+        transport,
+        service,
+        safeField(project.get()),
+        account,
+        decision.address,
+        permission == ProjectPermission.RUN_UPLOAD_PACK ? "READ" : "WRITE",
+        decision.access,
+        decision.reason,
+        safeField(decision.classifications),
+        decision.generation);
   }
 }

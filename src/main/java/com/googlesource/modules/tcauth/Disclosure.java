@@ -6,4 +6,8 @@
 package com.googlesource.modules.tcauth;
 
 /** Ordered from most to least restrictive. */
-public enum Disclosure { DENY, METADATA_ONLY, FULL }
+public enum Disclosure {
+  DENY,
+  METADATA_ONLY,
+  FULL
+}

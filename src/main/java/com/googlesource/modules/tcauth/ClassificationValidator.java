@@ -29,13 +29,16 @@ import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.lib.Repository;
 
 /** Rechecks classification and parent edits on upload and immediately before merge. */
-public final class ClassificationValidator implements CommitValidationListener, MergeValidationListener {
+public final class ClassificationValidator
+    implements CommitValidationListener, MergeValidationListener {
   private final ProjectConfig.Factory configs;
   private final TradeComplianceCapability capability;
   private final RepositoryPolicyAccess policy;
 
   @Inject
-  public ClassificationValidator(ProjectConfig.Factory configs, TradeComplianceCapability capability,
+  public ClassificationValidator(
+      ProjectConfig.Factory configs,
+      TradeComplianceCapability capability,
       RepositoryPolicyAccess policy) {
     this.configs = configs;
     this.capability = capability;
@@ -43,19 +46,24 @@ public final class ClassificationValidator implements CommitValidationListener, 
   }
 
   @Override
-  public boolean shouldValidateAllCommits() { return true; }
+  public boolean shouldValidateAllCommits() {
+    return true;
+  }
 
   @Override
   public List<CommitValidationMessage> onCommitReceived(CommitReceivedEvent event)
       throws CommitValidationException {
-    if (!RefNames.REFS_CONFIG.equals(event.getBranchNameKey().branch())) return Collections.emptyList();
+    if (!RefNames.REFS_CONFIG.equals(event.getBranchNameKey().branch()))
+      return Collections.emptyList();
     try {
       ProjectConfig proposed = configs.create(event.getProjectNameKey());
       proposed.load(event.revWalk, event.commit);
       ProjectConfig previous = configs.create(event.getProjectNameKey());
-      previous.load(event.revWalk, event.commit.getParentCount() == 0 ? null : event.commit.getParent(0));
+      previous.load(
+          event.revWalk, event.commit.getParentCount() == 0 ? null : event.commit.getParent(0));
       if (changed(previous, proposed) && !authorized(event.getProjectNameKey(), event.user)) {
-        throw new CommitValidationException("Classification or parent changes require Trade Compliance authority and write access");
+        throw new CommitValidationException(
+            "Classification or parent changes require Trade Compliance authority and write access");
       }
       return Collections.emptyList();
     } catch (IOException | ConfigInvalidException e) {
@@ -64,9 +72,15 @@ public final class ClassificationValidator implements CommitValidationListener, 
   }
 
   @Override
-  public void onPreMerge(Repository repo, CodeReviewCommit.CodeReviewRevWalk walk,
-      CodeReviewCommit commit, ProjectState project, BranchNameKey branch, PatchSet.Id patchSet,
-      IdentifiedUser caller) throws MergeValidationException {
+  public void onPreMerge(
+      Repository repo,
+      CodeReviewCommit.CodeReviewRevWalk walk,
+      CodeReviewCommit commit,
+      ProjectState project,
+      BranchNameKey branch,
+      PatchSet.Id patchSet,
+      IdentifiedUser caller)
+      throws MergeValidationException {
     if (!RefNames.REFS_CONFIG.equals(branch.branch())) return;
     try {
       ProjectConfig previous = configs.create(project.getNameKey());
@@ -74,7 +88,8 @@ public final class ClassificationValidator implements CommitValidationListener, 
       ProjectConfig proposed = configs.create(project.getNameKey());
       proposed.load(walk, commit);
       if (changed(previous, proposed) && !authorized(project.getNameKey(), caller)) {
-        throw new MergeValidationException("Classification or parent changes require Trade Compliance authority and write access");
+        throw new MergeValidationException(
+            "Classification or parent changes require Trade Compliance authority and write access");
       }
     } catch (IOException | ConfigInvalidException e) {
       throw new MergeValidationException("Cannot validate project configuration", e);
@@ -82,14 +97,22 @@ public final class ClassificationValidator implements CommitValidationListener, 
   }
 
   private boolean authorized(Project.NameKey project, IdentifiedUser user) {
-    return user != null && capability.canEdit(user) && policy.forCurrentRequest(project, user) == Access.WRITE;
+    return user != null
+        && capability.canEdit(user)
+        && policy.forCurrentRequest(project, user) == Access.WRITE;
   }
 
   public static boolean changed(ProjectConfig oldConfig, ProjectConfig newConfig) {
     return !Objects.equals(oldConfig.getProject().getParent(), newConfig.getProject().getParent())
-        || !Arrays.equals(oldConfig.getPluginConfig("trade-compliance").getStringList("classification"),
+        || !Arrays.equals(
+            oldConfig.getPluginConfig("trade-compliance").getStringList("classification"),
             newConfig.getPluginConfig("trade-compliance").getStringList("classification"))
-        || !Arrays.equals(oldConfig.getPluginConfig("trade-compliance").getStringList("removeInheritedClassification"),
-            newConfig.getPluginConfig("trade-compliance").getStringList("removeInheritedClassification"));
+        || !Arrays.equals(
+            oldConfig
+                .getPluginConfig("trade-compliance")
+                .getStringList("removeInheritedClassification"),
+            newConfig
+                .getPluginConfig("trade-compliance")
+                .getStringList("removeInheritedClassification"));
   }
 }

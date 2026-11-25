@@ -26,9 +26,12 @@ import org.eclipse.jgit.lib.Config;
 import org.junit.Test;
 
 public class RepositoryPolicyAccessTest {
-  @Test public void groupAndOriginBothRestrictAndUnresolvedGroupsFailClosed() throws Exception {
+  @Test
+  public void groupAndOriginBothRestrictAndUnresolvedGroupsFailClosed() throws Exception {
     Path path = Files.createTempFile("tc-policy", ".config");
-    Files.writeString(path, "[profile \"A\"]\n access = 192.0.2.0/24 READ\n allowGroup = permitted\n groupDefault = no\n");
+    Files.writeString(
+        path,
+        "[profile \"A\"]\n access = 192.0.2.0/24 READ\n allowGroup = permitted\n groupDefault = no\n");
     Catalogue catalogue = new Catalogue(path, 0);
     ProjectCache cache = mock(ProjectCache.class);
     AllProjectsName project = new AllProjectsName("All-Projects");
@@ -48,11 +51,14 @@ public class RepositoryPolicyAccessTest {
     when(membership.contains(uuid)).thenReturn(true);
     GroupBackend groups = mock(GroupBackend.class);
     when(groups.get(uuid)).thenReturn(mock(GroupDescription.Basic.class));
-    RepositoryOriginAccess origin = new RepositoryOriginAccess(resolver, catalogue, () -> subject,
-        false, () -> subnet, new Config());
-    RepositoryPolicyAccess access = new RepositoryPolicyAccess(resolver, catalogue, origin,
-        () -> subject, groups, () -> subnet);
-    try (OriginContext.Scope ignored = OriginContext.withAddress(InetAddress.getByName("192.0.2.1"))) {
+    RepositoryOriginAccess origin =
+        new RepositoryOriginAccess(
+            resolver, catalogue, () -> subject, false, () -> subnet, new Config());
+    RepositoryPolicyAccess access =
+        new RepositoryPolicyAccess(
+            resolver, catalogue, origin, () -> subject, groups, () -> subnet);
+    try (OriginContext.Scope ignored =
+        OriginContext.withAddress(InetAddress.getByName("192.0.2.1"))) {
       assertThat(access.forCurrentRequest(project, subject)).isEqualTo(Access.READ);
       when(membership.contains(uuid)).thenReturn(false);
       assertThat(access.forCurrentRequest(project, subject)).isEqualTo(Access.NONE);

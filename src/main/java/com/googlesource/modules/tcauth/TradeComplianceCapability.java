@@ -19,7 +19,8 @@ import com.google.inject.Singleton;
 
 /** Registers and checks the capability used to modify classification assignments. */
 @Singleton
-public final class TradeComplianceCapability extends CapabilityDefinition implements LifecycleListener {
+public final class TradeComplianceCapability extends CapabilityDefinition
+    implements LifecycleListener {
   public static final String PLUGIN_NAME = "tcauth";
   public static final String NAME = "tradeCompliance";
   private static final PluginPermission PERMISSION = new PluginPermission(PLUGIN_NAME, NAME, false);
