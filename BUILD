@@ -9,6 +9,7 @@ gerrit_plugin(
     manifest_entries = [
         "Implementation-Title: Gerrit trade compliance permission module",
     ],
+    provided_deps = ["@external_deps//:aopalliance_aopalliance"],
     resources = glob(["src/main/resources/**/*"]),
 )
 
