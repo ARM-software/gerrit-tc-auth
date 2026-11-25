@@ -71,7 +71,18 @@ Require an explicit default whenever either list is populated. Reject a catalogu
 
 Access requires a group allow for **every effective ECCN**, including inherited classifications. A single denial hides the repository from that user and prevents both reads and writes. Project ACLs, ownership, the Trade Compliance capability and administrator status cannot override it. When all group checks pass, the requested operation must still satisfy origin access, project state and ordinary Gerrit permissions.
 
-Note: `RepositoryOriginAccess.forCurrentRequest(project)` reports origin alone. The permission backend composes that result with group eligibility. A plugin authorising a user operation that directly accesses a repository must apply the same combined check.
+### Combined repository policy access
+
+`RepositoryOriginAccess.forCurrentRequest(project)` reports origin alone. The permission backend and plugins authorising direct repository access use the combined query:
+
+| Query | Permission subject and origin |
+|---|---|
+| `RepositoryPolicyAccess.forCurrentRequest(project)` | Usual call for plugin endpoints. Resolve both the user and origin from the current request. |
+| `RepositoryPolicyAccess.forCurrentRequest(project, user)` | Use the supplied user for group membership and the current request for its origin. Use this form when Gerrit has selected an explicit permission subject, including during impersonation. |
+
+Both forms return the origin result (`NONE`, `READ` or `WRITE`) if the user passes every effective ECCN's group rules. A group denial or a required membership lookup failure returns `NONE`. The result is an upper bound. Callers must still enforce Gerrit's ACLs and native project state for the operation.
+
+For asynchronous event delivery, restore the subscriber's captured origin before evaluating the subscriber. Supplying a user never changes the origin. Restrict these queries to Gerrit and trusted plugins to avoid exposing account eligibility. Any cached combined result must distinguish permission subjects as well as projects and origins and respect changes to effective membership and policy.
 
 ## Future structured ACL edits
 
@@ -88,7 +99,7 @@ The following names describe proposed interfaces, not existing Gerrit APIs.
 | Suppress restricted change email using the disclosure decision at notification creation, including queued mail. | Add a project-aware notification policy hook to core at creation, **before enqueue**. Carry its immutable decision into the send job and honour it before rendering or delivery. A validator invoked after rendering cannot reconstruct the earlier decision. |
 | Deliver SSH events according to the subscriber's origin and current project, branch and change visibility. | Capture a subscriber-origin value at registration in `StreamEvents` and expose it through `UserScopedEventListener` to `EventBroker` at dispatch. A replacement dispatcher can perform visibility checks once it has this context. Preserve private-change and missing/deleted-change handling. |
 | Preserve origin across other asynchronous request continuations, while allowing specific server work. | Where existing request scoping is insufficient, expose a transport-neutral origin on core `RequestContext` with explicit capture and restoration at executor boundaries. Keep trusted autonomous work distinct from work submitted by a remote caller. |
-| Make origin limits available to operations outside `PermissionBackend`. | Initially publish the repository-origin query in a shared site-library API. If adopted upstream, place the generic interface beside Gerrit's permission APIs so core and plugins can consult the same provider. Verify lower-level permission paths before retiring their existing checks. |
+| Make repository access limits available to operations outside `PermissionBackend`. | Publish the origin-only and combined queries in the shared site-library API. If adopted upstream, place the interfaces beside Gerrit's permission APIs. Verify lower-level permission paths before retiring their existing checks. |
 | Prevent repository or review content leaving through plugin-owned channels. | Expose project classification and disclosure decisions separately from origin access. Apply them at each channel's enqueue, publish or transfer boundary. An authorised reader's IP does not authorise a Slack channel, webhook or backup destination. These plugin-owned decisions need no general core payload filter. |
 
 ## Outbound notification policy
@@ -111,7 +122,7 @@ Capture the policy decision at notification creation. New notifications pick up 
 
 | Plugin | Required work |
 |---|---|
-| delete-project, reviewers | Require origin `WRITE` before deletion or reviewer configuration changes, in addition to existing authority checks. Reviewer filters accept arbitrary text. |
+| delete-project, reviewers | Require combined policy `WRITE` before deletion or reviewer configuration changes, in addition to existing authority checks. Reviewer filters accept arbitrary text. |
 | events-log | Capture classifications before enqueue, tag internal records, and check current project/ref/change visibility on retrieval. |
 | slack-integration, webhooks | Request the channel decision before queueing, separately for each webhook URL. Suppress denied deliveries and preserve the selected payload through retry. |
 | replication | Require destination approval for every effective classification. Recheck before transfer, including recovery and failover. Scope worker access explicitly and preserve remote deletion cleanup. |
@@ -124,6 +135,8 @@ Capture the policy decision at notification creation. New notifications pick up 
 Run the 3.14.5 access cases against the base server with the module installed. Exercise SSH, direct HTTP, trusted forwarded HTTP and anonymous requests from denied, read-only and writable ranges. Cross these with ordinary ACL denial and native project read-only state. Verify hidden listings, ref filtering, fetch, push, review and config mutations, classification inheritance and all classification update paths. Verify disabled optional subnet settings have no effect.
 
 For group policy, verify empty lists, allow-only and deny-only lists, both unmatched defaults, overlapping membership, nested and built-in groups, and lookup failure. Give two users the same IP and project ACLs but different group eligibility. Both must receive the same origin status while only the eligible user can see the repository. Include an inherited ECCN that denies an otherwise eligible administrator, an eligible user blocked by a ref ACL, and an eligible user attempting to write from a read-only origin.
+
+Verify that both combined queries agree when passed the current user. With the request origin fixed, switch the explicit subject between an eligible and an ineligible user and verify that only group eligibility changes. For event delivery, give the publisher and subscriber different origins and verify that the subscriber's origin and membership determine visibility.
 
 Claim full export-control parity only after exercising the consumer integrations as well: change classification in both directions while email is queued, connect simultaneous event subscribers from different origins, check notification payloads for content, reclassify a cached broadcast source and revoke backup approval while replication is pending.
 
