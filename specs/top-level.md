@@ -56,6 +56,23 @@ The query uses the originating request even when Gerrit evaluates another accoun
 - **Administration.** Only administrators and holders of the Trade Compliance capability may change classification assignments or removals. Capability holders still need the usual project access, and the origin constraint applies to administrators too. Use a module/plugin capability and commit, ref-operation and merge validators. Verify direct config updates, review upload and submission independently, including revocation of authority before submit. Preserve existing grants during migration to a namespaced capability.
 - **Optional subnet policy.** Reserve a separate site-admin opt-in for `access-ipsubnet`-style rules. A project cannot enable the feature while the site switch is off. If implemented, support its global rules and separately enabled inherited project rules, block precedence and project log-only mode in a distinct evaluator. With both policies active, take the more restrictive result. No project setting, permissive default or log-only decision may relax classification controls. IP-only sites should be able to use subnet rules without an ECCN catalogue or disclosure plugins.
 
+### Optional group rules per ECCN
+
+The same module evaluates group eligibility independently of origin access. Each ECCN profile in the site-managed catalogue may specify allow groups, deny groups, or both. Reference groups by Gerrit group UUID and use Gerrit's effective membership for the user whose access is being checked. This includes nested groups and built-in groups such as *Registered Users*. For user-scoped event delivery, evaluate the subscriber.
+
+| Condition for one effective ECCN, in evaluation order | Group decision |
+|---|---|
+| Both lists are empty or absent | Allow. Existing profiles impose no group restriction. |
+| Member of any deny group | Deny, including when the user also belongs to an allow group. |
+| Member of any allow group | Allow. |
+| Member of neither set | Apply the profile's explicit unmatched-user default, `yes` or `no`. |
+
+Require an explicit default whenever either list is populated. Reject a catalogue update that omits it. If a membership lookup needed for the decision fails, deny access for that profile. Only a completed non-match qualifies for the unmatched-user default.
+
+Access requires a group allow for **every effective ECCN**, including inherited classifications. A single denial hides the repository from that user and prevents both reads and writes. Project ACLs, ownership, the Trade Compliance capability and administrator status cannot override it. When all group checks pass, the requested operation must still satisfy origin access, project state and ordinary Gerrit permissions.
+
+Note: `RepositoryOriginAccess.forCurrentRequest(project)` reports origin alone. The permission backend composes that result with group eligibility. A plugin authorising a user operation that directly accesses a repository must apply the same combined check.
+
 ## Future structured ACL edits
 
 Version one denies **all** mutations from a `READ` origin. A future exception could allow an otherwise authorised administrator of project access to add or remove existing, resolved principals on an existing ref pattern, or add a known permission such as Read or Owner to that pattern. Gerrit's ACL representation should determine which principal types can be expressed.
@@ -105,6 +122,8 @@ Capture the policy decision at notification creation. New notifications pick up 
 ## Acceptance
 
 Run the 3.14.5 access cases against the base server with the module installed. Exercise SSH, direct HTTP, trusted forwarded HTTP and anonymous requests from denied, read-only and writable ranges. Cross these with ordinary ACL denial and native project read-only state. Verify hidden listings, ref filtering, fetch, push, review and config mutations, classification inheritance and all classification update paths. Verify disabled optional subnet settings have no effect.
+
+For group policy, verify empty lists, allow-only and deny-only lists, both unmatched defaults, overlapping membership, nested and built-in groups, and lookup failure. Give two users the same IP and project ACLs but different group eligibility. Both must receive the same origin status while only the eligible user can see the repository. Include an inherited ECCN that denies an otherwise eligible administrator, an eligible user blocked by a ref ACL, and an eligible user attempting to write from a read-only origin.
 
 Claim full export-control parity only after exercising the consumer integrations as well: change classification in both directions while email is queued, connect simultaneous event subscribers from different origins, check notification payloads for content, reclassify a cached broadcast source and revoke backup approval while replication is pending.
 
