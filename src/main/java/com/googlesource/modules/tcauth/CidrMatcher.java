@@ -32,7 +32,7 @@ final class CidrMatcher {
     List<Cidr> out = new ArrayList<>(cidrs.length);
     for (String cidr : cidrs) {
       if (cidr == null || cidr.trim().isEmpty()) {
-        continue;
+        throw new IllegalArgumentException("Empty CIDR");
       }
       out.add(Cidr.parse(cidr.trim()));
     }

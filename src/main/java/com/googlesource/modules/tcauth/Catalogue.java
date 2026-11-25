@@ -5,13 +5,13 @@
 
 package com.googlesource.modules.tcauth;
 
+import com.google.common.flogger.FluentLogger;
+import com.google.common.net.InetAddresses;
+import com.google.gerrit.extensions.events.LifecycleListener;
 import com.google.gerrit.server.config.GerritServerConfig;
 import com.google.gerrit.server.config.SitePaths;
-import com.google.gerrit.extensions.events.LifecycleListener;
-import com.google.common.flogger.FluentLogger;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
-import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -27,8 +27,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Executors;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -47,8 +47,11 @@ public final class Catalogue implements LifecycleListener {
 
   @Inject
   public Catalogue(@GerritServerConfig Config config, SitePaths site) {
-    this(resolve(site.site_path, config.getString("tradeCompliance", null, "cataloguePath")),
-        Math.max(1, config.getTimeUnit("tradeCompliance", null, "reloadInterval", 60, TimeUnit.SECONDS)));
+    this(
+        resolve(site.site_path, config.getString("tradeCompliance", null, "cataloguePath")),
+        Math.max(
+            1,
+            config.getTimeUnit("tradeCompliance", null, "reloadInterval", 60, TimeUnit.SECONDS)));
   }
 
   private static Path resolve(Path site, String value) {
@@ -65,12 +68,15 @@ public final class Catalogue implements LifecycleListener {
   @Override
   public synchronized void start() {
     if (intervalSeconds > 0 && executor == null) {
-      executor = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "trade-compliance-catalogue");
-        t.setDaemon(true);
-        return t;
-      });
-      executor.scheduleWithFixedDelay(this::reload, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
+      executor =
+          Executors.newSingleThreadScheduledExecutor(
+              r -> {
+                Thread t = new Thread(r, "trade-compliance-catalogue");
+                t.setDaemon(true);
+                return t;
+              });
+      executor.scheduleWithFixedDelay(
+          this::reload, intervalSeconds, intervalSeconds, TimeUnit.SECONDS);
     }
   }
 
@@ -82,7 +88,9 @@ public final class Catalogue implements LifecycleListener {
     }
   }
 
-  public Snapshot snapshot() { return current; }
+  public Snapshot snapshot() {
+    return current;
+  }
 
   public synchronized void reload() {
     boolean newAttempt = false;
@@ -161,8 +169,10 @@ public final class Catalogue implements LifecycleListener {
   }
 
   private static void checkId(String id) {
-    if (id.isEmpty() || id.equalsIgnoreCase("none")) throw new IllegalArgumentException("Invalid profile ID");
+    if (id.isEmpty() || id.equalsIgnoreCase("none"))
+      throw new IllegalArgumentException("Invalid profile ID");
   }
+
   private static Set<String> ids(String[] values) {
     Set<String> result = new HashSet<>();
     for (String value : values) {
@@ -171,6 +181,7 @@ public final class Catalogue implements LifecycleListener {
     }
     return Collections.unmodifiableSet(result);
   }
+
   private static void checkKeys(Config c, String section, String id, Set<String> allowed) {
     for (String key : c.getNames(section, id)) {
       if (!allowed.contains(key.toLowerCase(Locale.ROOT))) {
@@ -178,19 +189,27 @@ public final class Catalogue implements LifecycleListener {
       }
     }
   }
+
   private static String scalar(Config c, String section, String id, String key) {
     String[] values = c.getStringList(section, id, key);
     if (values.length > 1) throw new IllegalArgumentException("Repeated scalar: " + key);
     return values.length == 0 ? null : values[0];
   }
-  private static Disclosure level(String s) { return Disclosure.valueOf(s.toUpperCase(Locale.ROOT)); }
+
+  private static Disclosure level(String s) {
+    return Disclosure.valueOf(s.toUpperCase(Locale.ROOT));
+  }
 
   public static String endpoint(String value) {
     URI u = URI.create(value);
     String scheme = u.getScheme();
-    if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
-        || u.getHost() == null || u.getRawUserInfo() != null || u.getRawFragment() != null
-        || u.getPort() < -1 || u.getPort() > 65535) {
+    if (scheme == null
+        || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+        || u.getHost() == null
+        || u.getRawUserInfo() != null
+        || u.getRawFragment() != null
+        || u.getPort() < -1
+        || u.getPort() > 65535) {
       throw new IllegalArgumentException("Invalid webhook URL");
     }
     String path = u.getRawPath();
@@ -205,7 +224,11 @@ public final class Catalogue implements LifecycleListener {
     String host = u.getHost().toLowerCase(Locale.ROOT);
     int port = u.getPort();
     if ((scheme.equals("http") && port == 80) || (scheme.equals("https") && port == 443)) port = -1;
-    return scheme + "://" + host + (port < 0 ? "" : ":" + port) + path
+    return scheme
+        + "://"
+        + host
+        + (port < 0 ? "" : ":" + port)
+        + path
         + (u.getRawQuery() == null ? "" : "?" + u.getRawQuery());
   }
 
@@ -215,6 +238,7 @@ public final class Catalogue implements LifecycleListener {
     final boolean defaultGroup;
     Disclosure email = Disclosure.DENY, slack = Disclosure.METADATA_ONLY;
     final Map<String, Disclosure> webhooks = new HashMap<>();
+
     Profile(List<Prefix> p, Set<String> a, Set<String> d, boolean g) {
       prefixes = List.copyOf(p);
       allow = a;
@@ -227,14 +251,25 @@ public final class Catalogue implements LifecycleListener {
     private final long generation;
     private final boolean available;
     private final Map<String, Profile> profiles;
+
     private Snapshot(long g, boolean a, Map<String, Profile> p) {
       generation = g;
       available = a;
       profiles = Collections.unmodifiableMap(new HashMap<>(p));
     }
-    public long generation() { return generation; }
-    public boolean available() { return available; }
-    public boolean contains(String id) { return profiles.containsKey(id); }
+
+    public long generation() {
+      return generation;
+    }
+
+    public boolean available() {
+      return available;
+    }
+
+    public boolean contains(String id) {
+      return profiles.containsKey(id);
+    }
+
     public Access origin(Set<String> ids, InetAddress address) {
       if (ids.isEmpty()) return Access.WRITE;
       if (!available || address == null) return Access.NONE;
@@ -251,6 +286,7 @@ public final class Catalogue implements LifecycleListener {
       }
       return result;
     }
+
     public boolean groups(Set<String> ids, Predicate<String> member) {
       if (ids.isEmpty()) return true;
       if (!available) return false;
@@ -264,9 +300,13 @@ public final class Catalogue implements LifecycleListener {
           if (!allowed && !p.defaultGroup) return false;
         }
         return true;
-      } catch (CancellationException e) { throw e; }
-      catch (RuntimeException e) { return false; }
+      } catch (CancellationException e) {
+        throw e;
+      } catch (RuntimeException e) {
+        return false;
+      }
     }
+
     public Disclosure notification(Set<String> ids, Channel channel, String url) {
       if (ids.isEmpty()) return Disclosure.FULL;
       if (!available) return Disclosure.DENY;
@@ -280,8 +320,12 @@ public final class Catalogue implements LifecycleListener {
       for (String id : ids) {
         Profile p = profiles.get(id);
         if (p == null) return Disclosure.DENY;
-        Disclosure value = channel == Channel.EMAIL ? p.email : channel == Channel.SLACK
-            ? p.slack : p.webhooks.getOrDefault(normalized, Disclosure.METADATA_ONLY);
+        Disclosure value =
+            channel == Channel.EMAIL
+                ? p.email
+                : channel == Channel.SLACK
+                    ? p.slack
+                    : p.webhooks.getOrDefault(normalized, Disclosure.METADATA_ONLY);
         if (channel == Channel.EMAIL && value == Disclosure.METADATA_ONLY) value = Disclosure.DENY;
         if (value.ordinal() < result.ordinal()) result = value;
       }
@@ -293,33 +337,25 @@ public final class Catalogue implements LifecycleListener {
     final byte[] network;
     final int bits;
     final Access access;
+
     Prefix(String cidr, Access access) {
       String[] parts = cidr.split("/", -1);
-      if (parts.length != 2 || !parts[1].matches("[0-9]+")) throw new IllegalArgumentException("Invalid CIDR");
-      try {
-        String literal = parts[0];
-        if (literal.contains(":")) {
-          if (!literal.matches("[0-9a-fA-F:.]+")) throw new IllegalArgumentException("Invalid IPv6");
-        } else {
-          String[] octets = literal.split("\\.", -1);
-          if (octets.length != 4) throw new IllegalArgumentException("Invalid IPv4");
-          for (String o : octets) {
-            if (!o.matches("0|[1-9][0-9]{0,2}") || Integer.parseInt(o) > 255) {
-              throw new IllegalArgumentException("Invalid IPv4");
-            }
-          }
-        }
-        network = InetAddress.getByName(literal).getAddress();
-        bits = Integer.parseInt(parts[1]);
-        if (bits > network.length * 8) throw new IllegalArgumentException("Invalid prefix length");
-        for (int i = 0; i < network.length; i++) {
-          int remaining = bits - i * 8;
-          network[i] &= (byte) (remaining >= 8 ? 255 : remaining <= 0 ? 0 : 255 << (8 - remaining));
-        }
-        this.access = access;
-      } catch (IOException e) { throw new IllegalArgumentException("Invalid address", e); }
+      if (parts.length != 2 || !parts[1].matches("[0-9]+"))
+        throw new IllegalArgumentException("Invalid CIDR");
+      network = InetAddresses.forString(parts[0]).getAddress();
+      bits = Integer.parseInt(parts[1]);
+      if (bits > network.length * 8) throw new IllegalArgumentException("Invalid prefix length");
+      for (int i = 0; i < network.length; i++) {
+        int remaining = bits - i * 8;
+        network[i] &= (byte) (remaining >= 8 ? 255 : remaining <= 0 ? 0 : 255 << (8 - remaining));
+      }
+      this.access = access;
     }
-    String key() { return Arrays.toString(network) + "/" + bits; }
+
+    String key() {
+      return Arrays.toString(network) + "/" + bits;
+    }
+
     boolean matches(InetAddress address) {
       byte[] bytes = address.getAddress();
       if (bytes.length != network.length) return false;

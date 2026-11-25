@@ -26,29 +26,27 @@ import com.google.gerrit.server.project.ProjectCache;
 import com.google.gerrit.server.project.ProjectState;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 
 @Singleton
 final class ProjectIpPolicyProvider {
   private final ProjectCache projectCache;
   private final PluginConfigFactory pluginConfigFactory;
-  private final IpSubnetAccessConfig config;
 
   @Inject
-  ProjectIpPolicyProvider(
-      ProjectCache projectCache,
-      PluginConfigFactory pluginConfigFactory,
-      IpSubnetAccessConfig config) {
+  ProjectIpPolicyProvider(ProjectCache projectCache, PluginConfigFactory pluginConfigFactory) {
     this.projectCache = projectCache;
     this.pluginConfigFactory = pluginConfigFactory;
-    this.config = config;
   }
 
   IpSubnetPolicyEvaluator.ProjectPolicy get(Project.NameKey projectName) {
     try {
       Optional<ProjectState> project = projectCache.get(projectName);
       if (project.isEmpty()) {
-        return IpSubnetPolicyEvaluator.ProjectPolicy.DISABLED;
+        return IpSubnetPolicyEvaluator.ProjectPolicy.invalid(
+            IpSubnetPolicyEvaluator.Mode.ENFORCE, "Project not found");
       }
 
       PluginConfig cfg =
@@ -60,14 +58,16 @@ final class ProjectIpPolicyProvider {
         return IpSubnetPolicyEvaluator.ProjectPolicy.DISABLED;
       }
 
-      IpSubnetPolicyEvaluator.Mode mode = config.globalMode();
+      IpSubnetPolicyEvaluator.Mode mode = IpSubnetPolicyEvaluator.Mode.ENFORCE;
       String configuredMode = cfg.getString("mode", null);
       if (configuredMode != null && !configuredMode.trim().isEmpty()) {
         try {
-          mode = IpSubnetPolicyEvaluator.Mode.valueOf(configuredMode.trim().toUpperCase());
+          mode =
+              IpSubnetPolicyEvaluator.Mode.valueOf(configuredMode.trim().toUpperCase(Locale.ROOT));
         } catch (RuntimeException e) {
           return IpSubnetPolicyEvaluator.ProjectPolicy.invalid(
-              config.globalMode(), String.format("Invalid mode '%s'", configuredMode));
+              IpSubnetPolicyEvaluator.Mode.ENFORCE,
+              String.format("Invalid mode '%s'", configuredMode));
         }
       }
 
@@ -83,9 +83,11 @@ final class ProjectIpPolicyProvider {
       } catch (IllegalArgumentException e) {
         return IpSubnetPolicyEvaluator.ProjectPolicy.invalid(mode, e.getMessage());
       }
+    } catch (CancellationException e) {
+      throw e;
     } catch (RuntimeException e) {
       return IpSubnetPolicyEvaluator.ProjectPolicy.invalid(
-          config.globalMode(), "Failed to load project policy: " + e.getMessage());
+          IpSubnetPolicyEvaluator.Mode.ENFORCE, "Failed to load project policy: " + e.getMessage());
     }
   }
 }

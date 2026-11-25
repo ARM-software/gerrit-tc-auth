@@ -35,6 +35,8 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Locale;
+import java.util.Set;
 import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.lib.Config;
 
@@ -51,7 +53,6 @@ final class GlobalIpPolicyProvider implements GerritConfigListener {
       return new GlobalPolicy(
           true, IpSubnetPolicyEvaluator.CompiledPolicy.EMPTY, ImmutableMap.of(), Optional.empty());
     }
-
     IpSubnetPolicyEvaluator.CompiledPolicy effectivePolicy(Project.NameKey project) {
       return globalPolicy.merge(
           projectPolicies.getOrDefault(
@@ -123,6 +124,18 @@ final class GlobalIpPolicyProvider implements GerritConfigListener {
     }
 
     try {
+      for (String section : cfg.getSections()) {
+        if (!section.equalsIgnoreCase("global") && !section.equalsIgnoreCase("project")) {
+          throw new IllegalArgumentException("Unknown section: " + section);
+        }
+        if (section.equalsIgnoreCase("global") && !cfg.getSubsections(section).isEmpty()) {
+          throw new IllegalArgumentException("Global section must not have a subsection");
+        }
+        if (section.equalsIgnoreCase("project") && !cfg.getNames(section).isEmpty()) {
+          throw new IllegalArgumentException("Project section requires a name");
+        }
+      }
+      checkKeys(cfg, "global", null);
       IpSubnetPolicyEvaluator.CompiledPolicy global =
           new IpSubnetPolicyEvaluator.CompiledPolicy(
               CidrMatcher.parseList(cfg.getStringList("global", null, "allowedSubnet")),
@@ -131,6 +144,8 @@ final class GlobalIpPolicyProvider implements GerritConfigListener {
       ImmutableMap.Builder<String, IpSubnetPolicyEvaluator.CompiledPolicy> projectPolicies =
           ImmutableMap.builder();
       for (String project : cfg.getSubsections("project")) {
+        if (project.isEmpty()) throw new IllegalArgumentException("Empty project name");
+        checkKeys(cfg, "project", project);
         projectPolicies.put(
             project,
             new IpSubnetPolicyEvaluator.CompiledPolicy(
@@ -141,6 +156,15 @@ final class GlobalIpPolicyProvider implements GerritConfigListener {
       return new GlobalPolicy(true, global, projectPolicies.build(), Optional.empty());
     } catch (IllegalArgumentException e) {
       return GlobalPolicy.invalid("Invalid global CIDR policy: " + e.getMessage());
+    }
+  }
+
+  private static void checkKeys(Config cfg, String section, String subsection) {
+    Set<String> allowed = Set.of("allowedsubnet", "blockedsubnet");
+    for (String name : cfg.getNames(section, subsection)) {
+      if (!allowed.contains(name.toLowerCase(Locale.ROOT))) {
+        throw new IllegalArgumentException("Unknown subnet key: " + name);
+      }
     }
   }
 }
