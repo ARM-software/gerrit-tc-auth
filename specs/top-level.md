@@ -86,6 +86,10 @@ Both forms return the origin result (`NONE`, `READ` or `WRITE`) if the user pass
 
 For asynchronous event delivery, restore the subscriber's captured origin before evaluating the subscriber. Supplying a user never changes the origin. Restrict these queries to Gerrit and trusted plugins to avoid exposing account eligibility. Any cached combined result must distinguish permission subjects as well as projects and origins and respect changes to effective membership and policy.
 
+### Git access logging
+
+When compliance policy causes Gerrit to refuse a recognisable Git fetch, clone or push request over HTTP or SSH, emit one structured `WARN` record in the restricted server log. Include refusals during service discovery or project visibility checks. Preserve hidden-project responses to clients. API permission probes and ordinary ACL refusals do not qualify as Git compliance denials. See the [Git audit contract](policy-configuration.md#git-service-audit).
+
 ## Future structured ACL edits
 
 Version one denies **all** mutations from a `READ` origin. A future exception could allow an otherwise authorised administrator of project access to add or remove existing, resolved principals on an existing ref pattern, or add a known permission such as Read or Owner to that pattern. Gerrit's ACL representation should determine which principal types can be expressed.

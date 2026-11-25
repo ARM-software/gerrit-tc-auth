@@ -100,6 +100,18 @@ Group membership comes from Gerrit's group backend at authorisation time. When a
 | Replication | Consult current effective classifications and backup approvals before persistence/scheduling and again against the actual destination immediately before transport. Re-evaluate retries, recovered tasks, failover, remote creation and HEAD updates. Remote deletion cleanup may proceed after source deletion. |
 | Git-backed public broadcast | At publish and retrieval, including cache hits, require the broadcast source project to be currently and demonstrably unclassified. |
 
+## Git service audit
+
+Identify the service at the transport entry point before checking project visibility. For smart HTTP, use the routed `info/refs` discovery request and its service parameter, or the routed pack-service POST. For SSH, use Gerrit's parsed Git command and repository argument. Map `git-upload-pack` to required access `READ` and `git-receive-pack` to `WRITE`. Discovery and POST are separate HTTP requests.
+
+Carry the compliance reason from permission evaluation to the point where it determines the service outcome. Emit one `WARN` with outcome `policy_denied` per refused HTTP request or SSH command, even if Gerrit made several checks. Handle early project hiding as well as pack-service refusal. A generic permission test, a filtered ref, a probe from a plugin, or an HTTP status or SSH exit code alone cannot establish a compliance refusal. Keep client errors and repository hiding consistent with normal Gerrit behaviour on both transports.
+
+Record the request or trace ID, transport, service, project, account ID or anonymous identity, resolved client IP, required and effective access, decision reason, relevant classification(s) and catalogue generation. Mark unavailable fields explicitly. Use the restricted application log and omit repository content, credentials and raw request arguments.
+
+A permitted policy decision may emit `policy_allowed` at `DEBUG`, optionally at `INFO` for sites that want routine traffic visible. It describes admission only; transfer completion is a separate outcome. Emit `ERROR` once on transition into an enforcement failure such as startup without a usable catalogue. A refused request still receives its own `WARN`.
+
+Verify on both transports that a fetch hidden at project lookup and a push refused from a read-only origin each produce exactly one denial per service request. Cover group denial, HTTP discovery and repeated permission checks. Verify that an ACL-only failure and an API capability probe produce zero Git compliance warnings, and that a later transfer failure cannot be reported as a successful transfer by the policy logger.
+
 ## Separate destination and subnet files
 
 Replication retains the plugin's site-file format, separate from `replication.config` which selects remotes. The plugin checks this file's mtime for changes, retains its last good approval set on parse failure, and denies classified transfers before the first successful load.
