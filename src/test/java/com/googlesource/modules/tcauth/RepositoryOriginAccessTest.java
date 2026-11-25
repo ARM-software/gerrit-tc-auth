@@ -36,5 +36,9 @@ public class RepositoryOriginAccessTest {
     try (OriginContext.Scope ignored = OriginContext.withUnknown()) {
       assertThat(access.evaluate(Set.of("A"), catalogue.snapshot())).isEqualTo(Access.NONE);
     }
+    try (OriginContext.Scope ignored = OriginContext.withInternal()) {
+      assertThat(access.evaluate(Set.of("A"), catalogue.snapshot())).isEqualTo(Access.WRITE);
+      assertThat(access.evaluate(Set.of("unknown"), catalogue.snapshot())).isEqualTo(Access.NONE);
+    }
   }
 }
