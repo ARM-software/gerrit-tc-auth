@@ -34,8 +34,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.lib.Config;
@@ -53,6 +53,7 @@ final class GlobalIpPolicyProvider implements GerritConfigListener {
       return new GlobalPolicy(
           true, IpSubnetPolicyEvaluator.CompiledPolicy.EMPTY, ImmutableMap.of(), Optional.empty());
     }
+
     IpSubnetPolicyEvaluator.CompiledPolicy effectivePolicy(Project.NameKey project) {
       return globalPolicy.merge(
           projectPolicies.getOrDefault(
