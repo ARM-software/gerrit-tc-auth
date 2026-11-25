@@ -23,9 +23,27 @@ import com.google.gerrit.server.permissions.ChangePermission;
 import com.google.gerrit.server.IdentifiedUser.ImpersonationPermissionMode;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 
 public class TcPermissionBackendTest {
+  @Test
+  public void currentUserUsesOneSubjectAndPropagatesCancellation() {
+    DefaultPermissionBackend delegate = mock(DefaultPermissionBackend.class);
+    CurrentUser user = mock(CurrentUser.class);
+    PermissionBackend.WithUser scoped = mock(PermissionBackend.WithUser.class);
+    when(user.getUserForPermission()).thenReturn(user);
+    when(delegate.user(user)).thenReturn(scoped);
+    AtomicInteger calls = new AtomicInteger();
+    TcPermissionBackend backend = new TcPermissionBackend(delegate, mock(RepositoryPolicyAccess.class),
+        () -> { calls.incrementAndGet(); return user; }, mock(IdentifiedUser.GenericFactory.class));
+    backend.currentUser();
+    assertThat(calls.get()).isEqualTo(1);
+    TcPermissionBackend cancelled = new TcPermissionBackend(delegate, mock(RepositoryPolicyAccess.class),
+        () -> { throw new CancellationException(); }, mock(IdentifiedUser.GenericFactory.class));
+    assertThrows(CancellationException.class, cancelled::currentUser);
+  }
   @Test
   public void readOnlyPolicyRestrictsWritesAndAbsentUserUsesItsOwnGroups() throws Exception {
     DefaultPermissionBackend delegate = mock(DefaultPermissionBackend.class);

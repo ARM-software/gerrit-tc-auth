@@ -53,13 +53,8 @@ public final class TcPermissionBackend extends PermissionBackend {
 
   @Override
   public WithUser currentUser() {
-    CurrentUser subject;
-    try {
-      subject = current.get().getUserForPermission();
-    } catch (RuntimeException e) {
-      subject = null;
-    }
-    return new User(delegate.currentUser(), subject);
+    CurrentUser requestUser = current.get();
+    return new User(delegate.user(requestUser), requestUser.getUserForPermission());
   }
 
   @Override
