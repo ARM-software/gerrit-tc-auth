@@ -273,13 +273,15 @@ public final class Catalogue implements LifecycleListener {
     public Access origin(Set<String> ids, InetAddress address) {
       if (ids.isEmpty()) return Access.WRITE;
       if (!available || address == null) return Access.NONE;
+      byte[] addressBytes = address.getAddress();
       Access result = Access.WRITE;
       for (String id : ids) {
         Profile p = profiles.get(id);
         if (p == null) return Access.NONE;
         Prefix best = null;
         for (Prefix prefix : p.prefixes) {
-          if (prefix.matches(address) && (best == null || prefix.bits > best.bits)) best = prefix;
+          if (prefix.matches(addressBytes) && (best == null || prefix.bits > best.bits))
+            best = prefix;
         }
         Access value = best == null ? Access.NONE : best.access;
         if (value.ordinal() < result.ordinal()) result = value;
@@ -356,8 +358,7 @@ public final class Catalogue implements LifecycleListener {
       return Arrays.toString(network) + "/" + bits;
     }
 
-    boolean matches(InetAddress address) {
-      byte[] bytes = address.getAddress();
+    boolean matches(byte[] bytes) {
       if (bytes.length != network.length) return false;
       for (int i = 0; i < bytes.length; i++) {
         int remaining = bits - i * 8;

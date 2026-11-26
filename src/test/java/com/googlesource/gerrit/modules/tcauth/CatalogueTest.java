@@ -33,6 +33,20 @@ public class CatalogueTest {
   }
 
   @Test
+  public void evaluatesMixedAddressFamiliesAndLongestPrefixes() throws Exception {
+    Catalogue.Snapshot snapshot =
+        catalogue(
+                "[profile \"A\"]\n"
+                    + " access = 0.0.0.0/0 READ\n access = 192.0.2.128/25 WRITE\n"
+                    + " access = ::/0 NONE\n access = 2001:db8::1/128 WRITE\n")
+            .snapshot();
+    assertEquals(Access.WRITE, snapshot.origin(Set.of("A"), InetAddress.getByName("192.0.2.130")));
+    assertEquals(Access.READ, snapshot.origin(Set.of("A"), InetAddress.getByName("192.0.2.1")));
+    assertEquals(Access.WRITE, snapshot.origin(Set.of("A"), InetAddress.getByName("2001:db8::1")));
+    assertEquals(Access.NONE, snapshot.origin(Set.of("A"), InetAddress.getByName("2001:db8::2")));
+  }
+
+  @Test
   public void combinesNetworkGroupsAndChannels() throws Exception {
     Catalogue.Snapshot s = catalogue(POLICY).snapshot();
     Set<String> both = Set.of("A", "B");
