@@ -58,7 +58,8 @@ public class GitAuditFastPathTest {
     ServletResponse response = mock(ServletResponse.class);
     for (String path :
         new String[] {
-          "/projects/x/%67it-upload-pack", "/projects/x/info/refs;v=1", "/other/path"
+          "/projects/x/%67it-upload-pack", "/projects/x/info/refs;v=1",
+          "/projects/x/git-upload-pack/", "/other/path"
         }) {
       filter.doFilter(
           request("POST", path, null),

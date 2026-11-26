@@ -63,9 +63,9 @@ public final class HttpOriginFilter implements Filter {
     if (!(request instanceof HttpServletRequest)) return false;
     String path = ((HttpServletRequest) request).getRequestURI();
     if (path == null || path.indexOf('%') >= 0 || path.indexOf(';') >= 0) return false;
-    if (path.endsWith("/info/refs")
-        || path.endsWith("/git-upload-pack")
-        || path.endsWith("/git-receive-pack")) return false;
+    if (path.contains("/info/refs")
+        || path.contains("/git-upload-pack")
+        || path.contains("/git-receive-pack")) return false;
     if (path.startsWith("/a/")) path = path.substring(2);
     return path.equals("/changes")
         || path.startsWith("/changes/")
