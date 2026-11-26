@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.Assert.assertThrows;
 
 import com.google.gerrit.entities.Project;
 import com.google.gerrit.entities.CachedProjectConfig;
@@ -18,6 +19,8 @@ import com.google.gerrit.server.config.PluginConfig;
 import com.google.gerrit.server.project.ProjectCache;
 import com.google.gerrit.server.project.ProjectState;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
 import org.junit.Test;
 
 public class ClassificationResolverTest {
@@ -57,9 +60,11 @@ public class ClassificationResolverTest {
     when(anotherWrapper.getPluginConfig("trade-compliance")).thenReturn(firstConfig);
     ClassificationResolver resolver = new ClassificationResolver(cache, root);
 
-    assertThat(resolver.resolve(child).get()).containsExactly("root", "old", "child");
+    Set<String> firstResult = resolver.resolve(child).get();
+    assertThat(firstResult).containsExactly("root", "old", "child");
     when(cache.get(child)).thenReturn(Optional.of(anotherWrapper));
-    assertThat(resolver.resolve(child).get()).containsExactly("root", "old", "child");
+    assertThat(resolver.resolve(child).get()).isSameInstanceAs(firstResult);
+    assertThrows(UnsupportedOperationException.class, () -> firstResult.add("unexpected"));
     verify(firstConfig, times(1)).getStringList("classification");
     verify(firstConfig, times(1)).getStringList("removeInheritedClassification");
 
@@ -69,6 +74,34 @@ public class ClassificationResolverTest {
     assertThat(resolver.resolve(child).get()).containsExactly("root", "other", "child");
     when(cache.get(other)).thenReturn(Optional.empty());
     assertThat(resolver.resolve(child)).isEmpty();
+  }
+
+  @Test
+  public void changedParentOrderProducesNewEffectiveOrder() {
+    ProjectCache cache = mock(ProjectCache.class);
+    AllProjectsName root = new AllProjectsName("All-Projects");
+    Project.NameKey child = Project.nameKey("child");
+    state(cache, root, null, new String[] {"A", "B"}, new String[0]);
+    state(cache, child, root, new String[] {"C"}, new String[0]);
+    ClassificationResolver resolver = new ClassificationResolver(cache, root);
+    assertThat(resolver.resolve(child).get()).containsExactly("A", "B", "C").inOrder();
+    state(cache, root, null, new String[] {"B", "A"}, new String[0]);
+    assertThat(resolver.resolve(child).get()).containsExactly("B", "A", "C").inOrder();
+  }
+
+  @Test
+  public void cycleAndCancellationNeverReturnCachedDecision() {
+    ProjectCache cache = mock(ProjectCache.class);
+    AllProjectsName root = new AllProjectsName("All-Projects");
+    Project.NameKey child = Project.nameKey("child");
+    state(cache, root, null, new String[] {"A"}, new String[0]);
+    state(cache, child, root, new String[] {"B"}, new String[0]);
+    ClassificationResolver resolver = new ClassificationResolver(cache, root);
+    assertThat(resolver.resolve(child).get()).containsExactly("A", "B");
+    state(cache, child, child, new String[] {"B"}, new String[0]);
+    assertThat(resolver.resolve(child)).isEmpty();
+    when(cache.get(child)).thenThrow(new CancellationException());
+    assertThrows(CancellationException.class, () -> resolver.resolve(child));
   }
 
   @Test

@@ -32,7 +32,30 @@ public final class ClassificationResolver {
   private final ConcurrentMap<CachedProjectConfig, LocalAssignments> assignments =
       CacheBuilder.newBuilder().weakKeys().<CachedProjectConfig, LocalAssignments>build().asMap();
 
-  private record LocalAssignments(List<String> additions, List<String> removals) {}
+  private record Effective(Set<String> parent, Set<String> result) {}
+
+  private static final class LocalAssignments {
+    private final List<String> additions;
+    private final List<String> removals;
+    private volatile Effective effective;
+
+    LocalAssignments(List<String> additions, List<String> removals) {
+      this.additions = additions;
+      this.removals = removals;
+    }
+
+    Set<String> apply(Set<String> parent) {
+      if (additions.isEmpty() && removals.isEmpty()) return parent;
+      Effective cached = effective;
+      if (cached != null && cached.parent() == parent) return cached.result();
+      Set<String> result = new LinkedHashSet<>(parent);
+      result.removeAll(removals);
+      result.addAll(additions);
+      Set<String> immutable = Collections.unmodifiableSet(result);
+      effective = new Effective(parent, immutable);
+      return immutable;
+    }
+  }
 
   @Inject
   ClassificationResolver(ProjectCache projects, AllProjectsName root) {
@@ -55,21 +78,16 @@ public final class ClassificationResolver {
         if (name == null) name = root;
       }
       Collections.reverse(chain);
-      Set<String> result = new LinkedHashSet<>();
+      Set<String> result = Set.of();
       for (ProjectState state : chain) {
         CachedProjectConfig config = state.getConfig();
         LocalAssignments local = assignments.get(config);
         if (local == null) {
           local = assignments.computeIfAbsent(config, unused -> readLocal(state));
         }
-        for (String id : local.removals()) {
-          result.remove(id);
-        }
-        for (String id : local.additions()) {
-          result.add(id);
-        }
+        result = local.apply(result);
       }
-      return Optional.of(Collections.unmodifiableSet(result));
+      return Optional.of(result);
     } catch (CancellationException e) {
       throw e;
     } catch (RuntimeException e) {
