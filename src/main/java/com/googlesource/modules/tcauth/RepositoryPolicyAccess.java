@@ -5,10 +5,8 @@
 
 package com.googlesource.modules.tcauth;
 
-import com.google.gerrit.entities.AccountGroup;
 import com.google.gerrit.entities.Project;
 import com.google.gerrit.server.CurrentUser;
-import com.google.gerrit.server.account.GroupBackend;
 import com.google.inject.Inject;
 import com.google.inject.Provider;
 import java.util.Optional;
@@ -21,7 +19,7 @@ public final class RepositoryPolicyAccess {
   private final Catalogue catalogue;
   private final RepositoryOriginAccess origin;
   private final Provider<CurrentUser> user;
-  private final GroupBackend groups;
+  private final GroupMembershipMemo memberships;
   private final Provider<SubnetPolicy> subnet;
 
   @Inject
@@ -30,13 +28,13 @@ public final class RepositoryPolicyAccess {
       Catalogue catalogue,
       RepositoryOriginAccess origin,
       Provider<CurrentUser> user,
-      GroupBackend groups,
+      GroupMembershipMemo memberships,
       Provider<SubnetPolicy> subnet) {
     this.resolver = resolver;
     this.catalogue = catalogue;
     this.origin = origin;
     this.user = user;
-    this.groups = groups;
+    this.memberships = memberships;
     this.subnet = subnet;
   }
 
@@ -90,14 +88,7 @@ public final class RepositoryPolicyAccess {
       if (ids.get().stream().anyMatch(id -> !snapshot.contains(id)))
         return new Decision(
             Access.NONE, "unknown_classification", classifications, generation, address);
-      if (!snapshot.groups(
-          ids.get(),
-          id -> {
-            AccountGroup.UUID uuid = AccountGroup.uuid(id);
-            if (groups.get(uuid) == null)
-              throw new IllegalStateException("unresolved policy group");
-            return subject.getEffectiveGroups().contains(uuid);
-          })) {
+      if (!snapshot.groups(ids.get(), id -> memberships.contains(subject, id))) {
         return new Decision(
             Access.NONE, "group_denied_or_unavailable", classifications, generation, address);
       }
