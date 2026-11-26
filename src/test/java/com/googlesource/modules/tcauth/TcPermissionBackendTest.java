@@ -23,6 +23,8 @@ import com.google.gerrit.server.permissions.ChangePermission;
 import com.google.gerrit.server.IdentifiedUser.ImpersonationPermissionMode;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
@@ -59,7 +61,8 @@ public class TcPermissionBackendTest {
     when(baseUser.project(project)).thenReturn(baseProject);
     when(policy.decision(project, absent))
         .thenReturn(
-            new RepositoryPolicyAccess.Decision(Access.READ, "test", "X", "1", "192.0.2.1"));
+            new RepositoryPolicyAccess.Decision(Access.READ, "test", Optional.of(Set.of("X")),
+                mock(Catalogue.Snapshot.class), Optional.empty()));
     when(baseProject.test(EnumSet.of(ProjectPermission.READ, ProjectPermission.WRITE_CONFIG)))
         .thenReturn(EnumSet.of(ProjectPermission.READ, ProjectPermission.WRITE_CONFIG));
     TcPermissionBackend backend =

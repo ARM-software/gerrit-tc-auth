@@ -17,6 +17,16 @@ import java.util.stream.Collectors;
 public final class GitAudit {
   private static final FluentLogger logger = FluentLogger.forEnclosingClass();
   private static final ThreadLocal<ProjectPermission> HTTP_SERVICE = new ThreadLocal<>();
+  private static final ThreadLocal<Boolean> HTTP_REQUEST = new ThreadLocal<>();
+
+  static boolean httpRequest() {
+    return HTTP_REQUEST.get() != null;
+  }
+
+  static void setHttpRequest(boolean present) {
+    if (present) HTTP_REQUEST.set(true);
+    else HTTP_REQUEST.remove();
+  }
 
   static void setHttpService(ProjectPermission permission) {
     if (permission == null) HTTP_SERVICE.remove();
@@ -28,6 +38,10 @@ public final class GitAudit {
   }
 
   static String service(ProjectPermission permission) {
+    if (httpRequest() && HTTP_SERVICE.get() == null) return null;
+    if (permission != ProjectPermission.ACCESS
+        && permission != ProjectPermission.RUN_UPLOAD_PACK
+        && permission != ProjectPermission.RUN_RECEIVE_PACK) return null;
     List<String> frames =
         StackWalker.getInstance()
             .walk(
@@ -110,11 +124,11 @@ public final class GitAudit {
         service,
         safeField(project.get()),
         account,
-        decision.address,
+        decision.address(),
         permission == ProjectPermission.RUN_UPLOAD_PACK ? "READ" : "WRITE",
         decision.access,
         decision.reason,
-        safeField(decision.classifications),
-        decision.generation);
+        safeField(decision.classifications()),
+        decision.generation());
   }
 }

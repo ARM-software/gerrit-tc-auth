@@ -6,11 +6,14 @@
 package com.googlesource.modules.tcauth;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.google.gerrit.entities.Project;
 import com.google.gerrit.server.permissions.ProjectPermission;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import org.apache.log4j.AppenderSkeleton;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
@@ -44,7 +47,12 @@ public class GitAuditEmissionTest {
           ProjectPermission.RUN_RECEIVE_PACK,
           Project.nameKey("example"),
           null,
-          new RepositoryPolicyAccess.Decision(Access.READ, "origin_limit", "A", "1", "192.0.2.1"));
+          new RepositoryPolicyAccess.Decision(
+              Access.READ,
+              "origin_limit",
+              Optional.of(Set.of("A")),
+              mock(Catalogue.Snapshot.class),
+              Optional.empty()));
       assertThat(records).hasSize(1);
       assertThat(records.get(0).getLevel()).isEqualTo(Level.WARN);
       assertThat(records.get(0).getRenderedMessage()).contains("outcome=policy_denied");

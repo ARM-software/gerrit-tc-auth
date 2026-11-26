@@ -9,6 +9,7 @@ import com.google.gerrit.entities.Project;
 import com.google.gerrit.server.CurrentUser;
 import com.google.inject.Inject;
 import com.google.inject.Provider;
+import java.net.InetAddress;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -55,55 +56,59 @@ public final class RepositoryPolicyAccess {
   static final class Decision {
     final Access access;
     final String reason;
-    final String classifications;
-    final String generation;
-    final String address;
+    private final Optional<Set<String>> ids;
+    private final Catalogue.Snapshot snapshot;
+    private final Optional<InetAddress> peer;
 
     Decision(
-        Access access, String reason, String classifications, String generation, String address) {
+        Access access,
+        String reason,
+        Optional<Set<String>> ids,
+        Catalogue.Snapshot snapshot,
+        Optional<InetAddress> peer) {
       this.access = access;
       this.reason = reason;
-      this.classifications = classifications;
-      this.generation = generation;
-      this.address = address;
+      this.ids = ids;
+      this.snapshot = snapshot;
+      this.peer = peer;
+    }
+
+    String classifications() {
+      return ids.map(v -> String.join(",", new java.util.TreeSet<>(v))).orElse("unavailable");
+    }
+
+    String generation() {
+      return snapshot.available() ? Long.toString(snapshot.generation()) : "unavailable";
+    }
+
+    String address() {
+      return peer.map(InetAddress::getHostAddress).orElse("unavailable");
     }
   }
 
   Decision decision(Project.NameKey project, CurrentUser subject) {
     Optional<Set<String>> ids = resolver.resolve(project);
     Catalogue.Snapshot snapshot = catalogue.snapshot();
-    String classifications =
-        ids.map(v -> String.join(",", new java.util.TreeSet<>(v))).orElse("unavailable");
-    String generation = snapshot.available() ? Long.toString(snapshot.generation()) : "unavailable";
-    String address = origin.address().map(a -> a.getHostAddress()).orElse("unavailable");
+    Optional<InetAddress> peer = origin.address();
     if (ids.isEmpty())
-      return new Decision(
-          Access.NONE, "classification_unavailable", classifications, generation, address);
+      return new Decision(Access.NONE, "classification_unavailable", ids, snapshot, peer);
     try {
       if (!subnet.get().allows(project))
-        return new Decision(Access.NONE, "subnet_denied", classifications, generation, address);
+        return new Decision(Access.NONE, "subnet_denied", ids, snapshot, peer);
       if (!ids.get().isEmpty() && !snapshot.available())
-        return new Decision(
-            Access.NONE, "catalogue_unavailable", classifications, generation, address);
+        return new Decision(Access.NONE, "catalogue_unavailable", ids, snapshot, peer);
       if (ids.get().stream().anyMatch(id -> !snapshot.contains(id)))
-        return new Decision(
-            Access.NONE, "unknown_classification", classifications, generation, address);
+        return new Decision(Access.NONE, "unknown_classification", ids, snapshot, peer);
       if (!snapshot.groups(ids.get(), id -> memberships.contains(subject, id))) {
-        return new Decision(
-            Access.NONE, "group_denied_or_unavailable", classifications, generation, address);
+        return new Decision(Access.NONE, "group_denied_or_unavailable", ids, snapshot, peer);
       }
       Access access = origin.evaluate(ids.get(), snapshot);
       return new Decision(
-          access,
-          ids.get().isEmpty() ? "unclassified" : "origin_limit",
-          classifications,
-          generation,
-          address);
+          access, ids.get().isEmpty() ? "unclassified" : "origin_limit", ids, snapshot, peer);
     } catch (CancellationException e) {
       throw e;
     } catch (RuntimeException e) {
-      return new Decision(
-          Access.NONE, "evaluation_unavailable", classifications, generation, address);
+      return new Decision(Access.NONE, "evaluation_unavailable", ids, snapshot, peer);
     }
   }
 }

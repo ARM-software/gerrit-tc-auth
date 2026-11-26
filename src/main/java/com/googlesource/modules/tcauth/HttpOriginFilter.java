@@ -26,7 +26,10 @@ public final class HttpOriginFilter implements Filter {
       throws IOException, ServletException {
     String address = request.getRemoteAddr();
     ProjectPermission previousService = GitAudit.httpService();
-    GitAudit.setHttpService(service(request));
+    boolean previousHttpRequest = GitAudit.httpRequest();
+    ProjectPermission currentService = service(request);
+    GitAudit.setHttpRequest(currentService != null || knownRestRequest(request));
+    GitAudit.setHttpService(currentService);
     try (OriginContext.Scope ignored =
         address == null || !InetAddresses.isInetAddress(address)
             ? OriginContext.withUnknown()
@@ -34,6 +37,7 @@ public final class HttpOriginFilter implements Filter {
       chain.doFilter(request, response);
     } finally {
       GitAudit.setHttpService(previousService);
+      GitAudit.setHttpRequest(previousHttpRequest);
     }
   }
 
@@ -53,6 +57,26 @@ public final class HttpOriginFilter implements Filter {
     if ("git-upload-pack".equals(service)) return ProjectPermission.RUN_UPLOAD_PACK;
     if ("git-receive-pack".equals(service)) return ProjectPermission.RUN_RECEIVE_PACK;
     return null;
+  }
+
+  private static boolean knownRestRequest(ServletRequest request) {
+    if (!(request instanceof HttpServletRequest)) return false;
+    String path = ((HttpServletRequest) request).getRequestURI();
+    if (path == null || path.indexOf('%') >= 0 || path.indexOf(';') >= 0) return false;
+    if (path.endsWith("/info/refs")
+        || path.endsWith("/git-upload-pack")
+        || path.endsWith("/git-receive-pack")) return false;
+    if (path.startsWith("/a/")) path = path.substring(2);
+    return path.equals("/changes")
+        || path.startsWith("/changes/")
+        || path.equals("/projects")
+        || path.startsWith("/projects/")
+        || path.equals("/accounts")
+        || path.startsWith("/accounts/")
+        || path.equals("/groups")
+        || path.startsWith("/groups/")
+        || path.equals("/config")
+        || path.startsWith("/config/");
   }
 
   @Override
