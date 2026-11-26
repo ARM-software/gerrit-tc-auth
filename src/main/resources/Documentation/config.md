@@ -64,6 +64,14 @@ access and disclosure; a verified empty classification set remains subject
 to ordinary Gerrit permissions. On startup without a valid catalogue,
 classified access and disclosure fail closed.
 
+For Gerrit 3.14.5, the module can reuse the internal `projects` in-memory
+cache to avoid repeatedly creating project-state wrappers. This shortcut is
+used only with the exact stock `ProjectCacheImpl`, expected typed cache
+binding, and project-state factory binding; otherwise the module uses the
+public `ProjectCache` interface.
+When porting to another Gerrit version, check the internal binding's name,
+type and lifecycle. A selected cache lookup failure denies the decision.
+
 The reference port's `profile.disclosure` field is not accepted. Migrate it
 to explicit channel and webhook grants, using a separate catalogue path
 during a mixed-version rollout. Preserve existing Trade Compliance capability

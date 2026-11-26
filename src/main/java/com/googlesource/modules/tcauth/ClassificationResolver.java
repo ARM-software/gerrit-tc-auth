@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentMap;
 /** Resolves local assignments without relying on Gerrit's cycle-tolerant hierarchy iterator. */
 @Singleton
 public final class ClassificationResolver {
-  private final ProjectCache projects;
+  private final ProjectConfigSource projects;
   private final AllProjectsName root;
   // ProjectCache creates new ProjectState wrappers but retains the immutable config identity.
   private final ConcurrentMap<CachedProjectConfig, LocalAssignments> assignments =
@@ -58,32 +58,36 @@ public final class ClassificationResolver {
   }
 
   @Inject
-  ClassificationResolver(ProjectCache projects, AllProjectsName root) {
+  ClassificationResolver(ProjectConfigSource projects, AllProjectsName root) {
     this.projects = projects;
     this.root = root;
   }
 
+  ClassificationResolver(ProjectCache projects, AllProjectsName root) {
+    this(ProjectConfigSource.fallback(projects), root);
+  }
+
   public Optional<Set<String>> resolve(Project.NameKey project) {
     try {
-      List<ProjectState> chain = new ArrayList<>();
+      List<ProjectConfigSource.View> chain = new ArrayList<>();
       Set<Project.NameKey> seen = new HashSet<>();
       Project.NameKey name = project;
       while (true) {
         if (!seen.add(name)) return Optional.empty();
-        Optional<ProjectState> state = projects.get(name);
-        if (state.isEmpty()) return Optional.empty();
-        chain.add(state.get());
+        Optional<ProjectConfigSource.View> view = projects.get(name);
+        if (view.isEmpty()) return Optional.empty();
+        chain.add(view.get());
         if (name.equals(root)) break;
-        name = state.get().getProject().getParent();
+        name = view.get().parent();
         if (name == null) name = root;
       }
       Collections.reverse(chain);
       Set<String> result = Set.of();
-      for (ProjectState state : chain) {
-        CachedProjectConfig config = state.getConfig();
+      for (ProjectConfigSource.View view : chain) {
+        CachedProjectConfig config = view.config();
         LocalAssignments local = assignments.get(config);
         if (local == null) {
-          local = assignments.computeIfAbsent(config, unused -> readLocal(state));
+          local = assignments.computeIfAbsent(config, unused -> readLocal(projects.state(view)));
         }
         result = local.apply(result);
       }
