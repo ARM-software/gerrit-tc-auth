@@ -15,6 +15,8 @@ import com.google.inject.Inject;
 import com.google.inject.Provider;
 import com.google.inject.Singleton;
 import com.google.inject.name.Named;
+import java.net.InetAddress;
+import java.util.Optional;
 import org.eclipse.jgit.lib.Config;
 
 /** Independent opt-in compatibility policy. */
@@ -44,7 +46,11 @@ final class SubnetPolicy implements GerritConfigListener {
 
   boolean allows(Project.NameKey project) {
     if (!enabled || batch || OriginContext.current().isInternal()) return true;
-    var address = origin.address();
+    return allows(project, origin.address());
+  }
+
+  boolean allows(Project.NameKey project, Optional<InetAddress> address) {
+    if (!enabled || batch || OriginContext.current().isInternal()) return true;
     if (address.isEmpty()) return false;
     var site = global.get().get();
     if (!site.valid()) return false;

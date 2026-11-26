@@ -93,7 +93,7 @@ public final class RepositoryPolicyAccess {
     if (ids.isEmpty())
       return new Decision(Access.NONE, "classification_unavailable", ids, snapshot, peer);
     try {
-      if (!subnet.get().allows(project))
+      if (!subnet.get().allows(project, peer))
         return new Decision(Access.NONE, "subnet_denied", ids, snapshot, peer);
       if (!ids.get().isEmpty() && !snapshot.available())
         return new Decision(Access.NONE, "catalogue_unavailable", ids, snapshot, peer);
@@ -102,7 +102,7 @@ public final class RepositoryPolicyAccess {
       if (!snapshot.groups(ids.get(), id -> memberships.contains(subject, id))) {
         return new Decision(Access.NONE, "group_denied_or_unavailable", ids, snapshot, peer);
       }
-      Access access = origin.evaluate(ids.get(), snapshot);
+      Access access = origin.evaluateKnown(ids.get(), snapshot, peer);
       return new Decision(
           access, ids.get().isEmpty() ? "unclassified" : "origin_limit", ids, snapshot, peer);
     } catch (CancellationException e) {

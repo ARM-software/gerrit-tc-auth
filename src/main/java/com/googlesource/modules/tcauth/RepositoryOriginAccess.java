@@ -57,9 +57,16 @@ public final class RepositoryOriginAccess {
     if (ids.isEmpty()) return Access.WRITE;
     if (!snapshot.available() || ids.stream().anyMatch(id -> !snapshot.contains(id)))
       return Access.NONE;
+    if (OriginContext.current().isInternal() || batch) return Access.WRITE;
+    return evaluateKnown(ids, snapshot, address());
+  }
+
+  /** Evaluates classifications already verified against this snapshot using the captured peer. */
+  Access evaluateKnown(
+      Set<String> ids, Catalogue.Snapshot snapshot, Optional<InetAddress> address) {
+    if (ids.isEmpty()) return Access.WRITE;
     OriginContext.Origin origin = OriginContext.current();
     if (origin.isInternal() || batch) return Access.WRITE;
-    var address = address();
     if (address.isPresent()
         && (address.get().isLoopbackAddress()
             || trustedLocal.stream().anyMatch(cidr -> cidr.matches(address.get()))))
