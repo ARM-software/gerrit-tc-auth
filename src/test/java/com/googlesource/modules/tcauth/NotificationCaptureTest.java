@@ -10,6 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.google.gerrit.server.config.AllProjectsName;
+import com.google.gerrit.entities.CachedProjectConfig;
 import com.google.gerrit.server.config.PluginConfig;
 import com.google.gerrit.server.project.ProjectCache;
 import com.google.gerrit.server.project.ProjectState;
@@ -36,6 +37,8 @@ public class NotificationCaptureTest {
     PluginConfig config = mock(PluginConfig.class);
     ProjectCache cache = mock(ProjectCache.class);
     ProjectState state = mock(ProjectState.class);
+    CachedProjectConfig cachedConfig = mock(CachedProjectConfig.class);
+    when(state.getConfig()).thenReturn(cachedConfig);
     when(cache.get(project)).thenReturn(Optional.of(state));
     when(state.getPluginConfig("trade-compliance")).thenReturn(config);
     when(config.getStringList("classification")).thenReturn(new String[] {"A"});
@@ -88,6 +91,8 @@ public class NotificationCaptureTest {
 
   private static void setProjectState(ProjectCache cache, AllProjectsName project, String... ids) {
     ProjectState state = mock(ProjectState.class);
+    CachedProjectConfig cachedConfig = mock(CachedProjectConfig.class);
+    when(state.getConfig()).thenReturn(cachedConfig);
     PluginConfig config = mock(PluginConfig.class);
     when(cache.get(project)).thenReturn(Optional.of(state));
     when(state.getPluginConfig("trade-compliance")).thenReturn(config);

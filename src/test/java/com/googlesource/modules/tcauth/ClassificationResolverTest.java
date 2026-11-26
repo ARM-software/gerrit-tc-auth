@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gerrit.entities.Project;
+import com.google.gerrit.entities.CachedProjectConfig;
 import com.google.gerrit.server.config.AllProjectsName;
 import com.google.gerrit.server.config.PluginConfig;
 import com.google.gerrit.server.project.ProjectCache;
@@ -48,9 +49,16 @@ public class ClassificationResolverTest {
     state(cache, child, parent, new String[] {"child"}, new String[0]);
     ProjectState firstChild = cache.get(child).get();
     PluginConfig firstConfig = firstChild.getPluginConfig("trade-compliance");
+    CachedProjectConfig cachedConfig = firstChild.getConfig();
+    Project childProject = firstChild.getProject();
+    ProjectState anotherWrapper = mock(ProjectState.class);
+    when(anotherWrapper.getConfig()).thenReturn(cachedConfig);
+    when(anotherWrapper.getProject()).thenReturn(childProject);
+    when(anotherWrapper.getPluginConfig("trade-compliance")).thenReturn(firstConfig);
     ClassificationResolver resolver = new ClassificationResolver(cache, root);
 
     assertThat(resolver.resolve(child).get()).containsExactly("root", "old", "child");
+    when(cache.get(child)).thenReturn(Optional.of(anotherWrapper));
     assertThat(resolver.resolve(child).get()).containsExactly("root", "old", "child");
     verify(firstConfig, times(1)).getStringList("classification");
     verify(firstConfig, times(1)).getStringList("removeInheritedClassification");
@@ -67,11 +75,21 @@ public class ClassificationResolverTest {
   public void failedLocalReadIsNotCached() {
     ProjectCache cache = mock(ProjectCache.class);
     AllProjectsName root = new AllProjectsName("All-Projects");
-    state(cache, root, null, new String[] {""}, new String[0]);
-    PluginConfig config = cache.get(root).get().getPluginConfig("trade-compliance");
+    state(cache, root, null, new String[] {"valid"}, new String[0]);
+    ProjectState first = cache.get(root).get();
+    CachedProjectConfig cachedConfig = first.getConfig();
+    PluginConfig config = first.getPluginConfig("trade-compliance");
+    when(config.getStringList("classification"))
+        .thenThrow(new IllegalStateException("transient read failure"));
     ClassificationResolver resolver = new ClassificationResolver(cache, root);
     assertThat(resolver.resolve(root)).isEmpty();
-    when(config.getStringList("classification")).thenReturn(new String[] {"valid"});
+    ProjectState retry = mock(ProjectState.class);
+    PluginConfig retryConfig = mock(PluginConfig.class);
+    when(retry.getConfig()).thenReturn(cachedConfig);
+    when(retry.getPluginConfig("trade-compliance")).thenReturn(retryConfig);
+    when(retryConfig.getStringList("classification")).thenReturn(new String[] {"valid"});
+    when(retryConfig.getStringList("removeInheritedClassification")).thenReturn(new String[0]);
+    when(cache.get(root)).thenReturn(Optional.of(retry));
     assertThat(resolver.resolve(root).get()).containsExactly("valid");
   }
 
@@ -82,6 +100,8 @@ public class ClassificationResolverTest {
       String[] additions,
       String[] removals) {
     ProjectState state = mock(ProjectState.class);
+    CachedProjectConfig cachedConfig = mock(CachedProjectConfig.class);
+    when(state.getConfig()).thenReturn(cachedConfig);
     Project project = mock(Project.class);
     PluginConfig config = mock(PluginConfig.class);
     when(cache.get(name)).thenReturn(Optional.of(state));

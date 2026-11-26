@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.gerrit.entities.AccountGroup;
+import com.google.gerrit.entities.CachedProjectConfig;
 import com.google.gerrit.entities.GroupDescription;
 import com.google.gerrit.server.CurrentUser;
 import com.google.gerrit.server.account.GroupBackend;
@@ -39,6 +40,8 @@ public class RepositoryPolicyAccessTest {
     ProjectCache cache = mock(ProjectCache.class);
     AllProjectsName project = new AllProjectsName("All-Projects");
     ProjectState state = mock(ProjectState.class);
+    CachedProjectConfig cachedConfig = mock(CachedProjectConfig.class);
+    when(state.getConfig()).thenReturn(cachedConfig);
     PluginConfig config = mock(PluginConfig.class);
     when(cache.get(project)).thenReturn(Optional.of(state));
     when(state.getPluginConfig("trade-compliance")).thenReturn(config);
@@ -83,6 +86,8 @@ public class RepositoryPolicyAccessTest {
     ProjectCache cache = mock(ProjectCache.class);
     AllProjectsName project = new AllProjectsName("All-Projects");
     ProjectState state = mock(ProjectState.class);
+    CachedProjectConfig cachedConfig = mock(CachedProjectConfig.class);
+    when(state.getConfig()).thenReturn(cachedConfig);
     PluginConfig config = mock(PluginConfig.class);
     when(cache.get(project)).thenReturn(Optional.of(state));
     when(state.getPluginConfig("trade-compliance")).thenReturn(config);

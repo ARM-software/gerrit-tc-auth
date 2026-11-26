@@ -6,6 +6,7 @@
 package com.googlesource.modules.tcauth;
 
 import com.google.common.cache.CacheBuilder;
+import com.google.gerrit.entities.CachedProjectConfig;
 import com.google.gerrit.entities.Project;
 import com.google.gerrit.server.config.AllProjectsName;
 import com.google.gerrit.server.project.ProjectCache;
@@ -27,8 +28,9 @@ import java.util.concurrent.ConcurrentMap;
 public final class ClassificationResolver {
   private final ProjectCache projects;
   private final AllProjectsName root;
-  private final ConcurrentMap<ProjectState, LocalAssignments> assignments =
-      CacheBuilder.newBuilder().weakKeys().<ProjectState, LocalAssignments>build().asMap();
+  // ProjectCache creates new ProjectState wrappers but retains the immutable config identity.
+  private final ConcurrentMap<CachedProjectConfig, LocalAssignments> assignments =
+      CacheBuilder.newBuilder().weakKeys().<CachedProjectConfig, LocalAssignments>build().asMap();
 
   private record LocalAssignments(List<String> additions, List<String> removals) {}
 
@@ -55,9 +57,10 @@ public final class ClassificationResolver {
       Collections.reverse(chain);
       Set<String> result = new LinkedHashSet<>();
       for (ProjectState state : chain) {
-        LocalAssignments local = assignments.get(state);
+        CachedProjectConfig config = state.getConfig();
+        LocalAssignments local = assignments.get(config);
         if (local == null) {
-          local = assignments.computeIfAbsent(state, ClassificationResolver::readLocal);
+          local = assignments.computeIfAbsent(config, unused -> readLocal(state));
         }
         for (String id : local.removals()) {
           result.remove(id);
