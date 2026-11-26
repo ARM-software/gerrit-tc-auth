@@ -75,14 +75,23 @@ public class NotificationCaptureTest {
                 .disclosure())
         .isEqualTo(Disclosure.DENY);
 
-    when(config.getStringList("classification")).thenReturn(new String[] {"unknown"});
+    setProjectState(cache, project, "unknown");
     assertThat(access.forProject(project, Channel.SLACK, null).disclosure())
         .isEqualTo(Disclosure.DENY);
-    when(config.getStringList("classification")).thenReturn(new String[] {""});
+    setProjectState(cache, project, "");
     assertThat(access.forProject(project, Channel.EMAIL, null).disclosure())
         .isEqualTo(Disclosure.DENY);
-    when(config.getStringList("classification")).thenReturn(new String[0]);
+    setProjectState(cache, project);
     assertThat(access.forProject(project, Channel.EMAIL, null).disclosure())
         .isEqualTo(Disclosure.FULL);
+  }
+
+  private static void setProjectState(ProjectCache cache, AllProjectsName project, String... ids) {
+    ProjectState state = mock(ProjectState.class);
+    PluginConfig config = mock(PluginConfig.class);
+    when(cache.get(project)).thenReturn(Optional.of(state));
+    when(state.getPluginConfig("trade-compliance")).thenReturn(config);
+    when(config.getStringList("classification")).thenReturn(ids);
+    when(config.getStringList("removeInheritedClassification")).thenReturn(new String[0]);
   }
 }

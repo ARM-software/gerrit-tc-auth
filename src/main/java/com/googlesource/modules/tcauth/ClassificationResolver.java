@@ -5,11 +5,13 @@
 
 package com.googlesource.modules.tcauth;
 
+import com.google.common.cache.CacheBuilder;
 import com.google.gerrit.entities.Project;
 import com.google.gerrit.server.config.AllProjectsName;
 import com.google.gerrit.server.project.ProjectCache;
 import com.google.gerrit.server.project.ProjectState;
 import com.google.inject.Inject;
+import com.google.inject.Singleton;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -18,11 +20,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentMap;
 
 /** Resolves local assignments without relying on Gerrit's cycle-tolerant hierarchy iterator. */
+@Singleton
 public final class ClassificationResolver {
   private final ProjectCache projects;
   private final AllProjectsName root;
+  private final ConcurrentMap<ProjectState, LocalAssignments> assignments =
+      CacheBuilder.newBuilder().weakKeys().<ProjectState, LocalAssignments>build().asMap();
+
+  private record LocalAssignments(List<String> additions, List<String> removals) {}
 
   @Inject
   ClassificationResolver(ProjectCache projects, AllProjectsName root) {
@@ -47,13 +55,14 @@ public final class ClassificationResolver {
       Collections.reverse(chain);
       Set<String> result = new LinkedHashSet<>();
       for (ProjectState state : chain) {
-        var config = state.getPluginConfig("trade-compliance");
-        for (String id : config.getStringList("removeInheritedClassification")) {
-          if (id.isEmpty()) return Optional.empty();
+        LocalAssignments local = assignments.get(state);
+        if (local == null) {
+          local = assignments.computeIfAbsent(state, ClassificationResolver::readLocal);
+        }
+        for (String id : local.removals()) {
           result.remove(id);
         }
-        for (String id : config.getStringList("classification")) {
-          if (id.isEmpty()) return Optional.empty();
+        for (String id : local.additions()) {
           result.add(id);
         }
       }
@@ -63,5 +72,15 @@ public final class ClassificationResolver {
     } catch (RuntimeException e) {
       return Optional.empty();
     }
+  }
+
+  private static LocalAssignments readLocal(ProjectState state) {
+    var config = state.getPluginConfig("trade-compliance");
+    List<String> additions = List.of(config.getStringList("classification"));
+    List<String> removals = List.of(config.getStringList("removeInheritedClassification"));
+    if (additions.contains("") || removals.contains("")) {
+      throw new IllegalArgumentException("Empty classification ID");
+    }
+    return new LocalAssignments(additions, removals);
   }
 }
