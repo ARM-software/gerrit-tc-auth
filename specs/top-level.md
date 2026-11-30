@@ -6,9 +6,7 @@ The reason for this is allowing the gerrit VCS to become compliant with various 
 
 These block people based on access location and/or nationality (or other PII related criteria) from access to particular data - in gerrit's case to particular repositories.
 
-Most of the personal criteria is handled by means of group membership checks. This module is about enforcing access restrictions. As this is largely meant for internal network (e.g. corporate intranet) segregation, it does not attempt to deal with VPN or people accessing via e.g. tunnelled ssh. Those threats need to be mitigated (as best as possible) separately.
-
-The two points that stand out for the more extreme classifications are:
+The two points from bis.gov which stand out for the more extreme classifications are:
 - There *must* be *technical* measures to ensure export violations do not occur.
 - You *must not* trust your own employees.
 
@@ -20,24 +18,42 @@ The general expectation is these are (1) very few in number and (2) have been ve
 
 ## Purpose and scope
 
-`tcauth` is a proposed site-installed **authorisation** module. It restricts what a request may do to a repository based on its network origin. Authentication and Gerrit's user, group, project, ref and change permissions continue to apply. See [Arm deployment specifics](top-level-arm-specifics.md) for the reference port and local integrations.
+`tcauth` is a proposed site-installed **authorisation** module. It restricts what a request may do to a repository based on its network origin and group membership of the connecting user.
 
-The high level assumption is:
+It is _purely additive__ to any existing Authentication and Gerrit's user, group, project, ref and change permissions. See [Arm deployment specifics](top-level-arm-specifics.md) for the reference port and local integrations.
+
+* Personal criteria is handled by means of group membership checks.
+* Location is done by means of IP addresses of clients.
+
+If groups are used, it is advised not to create groups which are e.g. `<Country> Nationals` due to PII concerns and instead have preferably hidden groups that are called e.g. `<ECCN>_vetted`.
+
+Group (individual) membership is always about blocking READ access to a given repository.
+
+Location covers no-access vs read vs write.
+
+As this is largely meant for internal network (e.g. corporate intranet) segregation, it does not attempt to deal with VPN or people accessing via e.g. tunnelled ssh. Those threats need to be mitigated (as best as possible) separately.
+
+
+High level implementation:
 - Each repository in gerrit can have a tag which details the ECCN(s) that cover the data within it
-- The system has access to a "policy mapping" which states which CIDRS within the corporate network are _capable__ of securely holding data of a given ECCN without risk of leakage.
+- The system has access to a "policy mapping" which states:
+  - which CIDRS within the corporate network are _capable_ of securely holding data of a given ECCN without risk of leakage.
+  - Which named groups are allowed (and/or denied) Read access to that ECCN.
 
 The second part does not necessarily mean strictly geographic information, as internal enclaves may exist with limited access (e.g. by VDI or secure labs) which can be notionally considered compliant.
 
-A request to read data is only allowed if the environment is capable of holding data at that classification level.
+A request to read data is only allowed if the environment is capable of holding data at that classification level **and** (if configured) the user associated with the request is (not) in given groups.
 
 Whilst in theory an environment that cannot hold data of a given classification could *push* data to a repo containing a classification it cannot hold, in practice this serves little purpose in a git-based system.
 - The client is expected to be able to read refs in the repository in order to compare object lists
 - Since commits are ultimately diffs, unless starting from the empty repository, the client would need to already hold the export controlled data (which would be a violation) in order to build on it and produce a new commit.
 
 
-## Repository read/write status
+## Repository location-based read/write status specifics
 
-Expose one policy-neutral query, conceptually `RepositoryOriginAccess.forCurrentRequest(project)`. The result describes the maximum access permitted by the origin alone. It is safe for a plugin to use it as an additional restriction. A positive result never authorises an operation on its own.
+This module attempts to expose a policy-neutral *location** check query, conceptually `RepositoryOriginAccess.forCurrentRequest(project)`. The result describes the maximum access permitted by the origin alone.
+
+It is safe for a plugin to use it as an additional restriction check. However, a positive result never authorises an operation on its own. A plugin should still do normal ACL checks where appropriate.
 
 | Result | Readable | Writable | Effect |
 |---|---|---|---|
@@ -45,10 +61,14 @@ Expose one policy-neutral query, conceptually `RepositoryOriginAccess.forCurrent
 | `READ` | Yes | No | Permit otherwise authorised reads. Deny mutations, including pushes, reviews and configuration edits. |
 | `WRITE` | Yes | Yes | Apply ordinary Gerrit checks to both reads and mutations. |
 
-The query uses the originating request even when Gerrit evaluates another account's permissions. It does not consult the caller's ACLs or the project's native read-only state. For example, a native read-only project may return `WRITE` for an office IP while Gerrit still rejects a push. Every caller must also respect the project state and the ordinary checks for its operation.
+The query uses the originating request even when Gerrit evaluates another account's permissions. It does not consult the caller's ACLs or the project's native read-only state.
+
+For example, a native read-only project may return `WRITE` for an office IP while Gerrit still rejects a push. Every caller must also respect the project state and the ordinary checks for its operation.
 
 
 ## Initial module
+
+This is written as AI directives for implementation:
 
 The [policy configuration specification](policy-configuration.md) defines file locations, keys, defaults, reload behaviour and consultation points.
 
@@ -58,9 +78,13 @@ The [policy configuration specification](policy-configuration.md) defines file l
 - **Administration.** Only administrators and holders of the Trade Compliance capability may change classification assignments or removals. Capability holders still need the usual project access, and the origin constraint applies to administrators too. Use a module/plugin capability and commit, ref-operation and merge validators. Verify direct config updates, review upload and submission independently, including revocation of authority before submit. Preserve existing grants during migration to a namespaced capability.
 - **Optional subnet policy.** Reserve a separate site-admin opt-in for `access-ipsubnet`-style rules. A project cannot enable the feature while the site switch is off. If implemented, support its global rules and separately enabled inherited project rules, block precedence and project log-only mode in a distinct evaluator. With both policies active, take the more restrictive result. No project setting, permissive default or log-only decision may relax classification controls. IP-only sites should be able to use subnet rules without an ECCN catalogue or disclosure plugins.
 
-### Optional group rules per ECCN
+### Group rules per ECCN
 
-The same module evaluates group eligibility independently of origin access. Each ECCN profile in the site-managed catalogue may specify allow groups, deny groups, or both. Reference groups by Gerrit group UUID and use Gerrit's effective membership for the user whose access is being checked. This includes nested groups and built-in groups such as *Registered Users*. For user-scoped event delivery, evaluate the subscriber.
+As stated, the module also evaluates group eligibility independently of origin access.
+
+Each ECCN profile in the site-managed catalogue may specify allow groups, deny groups, or both.
+
+Groups are referenced by Gerrit group UUID and use Gerrit's effective membership for the user whose access is being checked. This includes nested groups and built-in groups such as *Registered Users*. For user-scoped event delivery, evaluate the subscriber.
 
 | Condition for one effective ECCN, in evaluation order | Group decision |
 |---|---|
@@ -69,11 +93,17 @@ The same module evaluates group eligibility independently of origin access. Each
 | Member of any allow group | Allow. |
 | Member of neither set | Apply the profile's explicit unmatched-user default, `yes` or `no`. |
 
+#### AI implementation directives
+
 Require an explicit default whenever either list is populated. Reject a catalogue update that omits it. If a membership lookup needed for the decision fails, deny access for that profile. Only a completed non-match qualifies for the unmatched-user default.
 
 Access requires a group allow for **every effective ECCN**, including inherited classifications. A single denial hides the repository from that user and prevents both reads and writes. Project ACLs, ownership, the Trade Compliance capability and administrator status cannot override it. When all group checks pass, the requested operation must still satisfy origin access, project state and ordinary Gerrit permissions.
 
 ### Combined repository policy access
+
+This section gives the specific AI requirements on how to do user and location combination checks.
+
+#### AI implementation directives
 
 `RepositoryOriginAccess.forCurrentRequest(project)` reports origin alone. The permission backend and plugins authorising direct repository access use the combined query:
 
@@ -88,11 +118,25 @@ For asynchronous event delivery, restore the subscriber's captured origin before
 
 ### Git access logging
 
+#### AI implementation directives
+
 When compliance policy causes Gerrit to refuse a recognisable Git fetch, clone or push request over HTTP or SSH, emit one structured `WARN` record in the restricted server log. Include refusals during service discovery or project visibility checks. Preserve hidden-project responses to clients. API permission probes and ordinary ACL refusals do not qualify as Git compliance denials. See the [Git audit contract](policy-configuration.md#git-service-audit).
 
 ## Future structured ACL edits
 
-Version one denies **all** mutations from a `READ` origin. A future exception could allow an otherwise authorised administrator of project access to add or remove existing, resolved principals on an existing ref pattern, or add a known permission such as Read or Owner to that pattern. Gerrit's ACL representation should determine which principal types can be expressed.
+This initial version denies **all** mutations from a `READ` origin. Future exceptions could allow trusted modification of repository meta-data by those with needed repository/admin permissions as long as the repo is readable and they have normal write access. i.e. bypassing the "Read-only" policy of this module _specifically for metadata_.
+
+For example, an otherwise authorised administrator of project (or specific ref-space) could be allowed to add or remove existing, resolved principals on an existing ref pattern, or add a known permission such as Read or Owner to that pattern. Gerrit's ACL representation should determine which principal types can be expressed.
+
+This implies changes to the file consists purely of known ids (e.g. group, user ids) or known "safe" ref strings (because they already exist in the file). New ref strings would not be allowed as someone could use this to transmit long strings of arbitrary data inside a (say) supposed repo regexp match.
+
+There is still risk in this. Any sort of mutation, even with supposedly safe tokens, that can be done programatically from both sides of a ECCN location boundary can still be abused to export data via API access. For example adding a certain number of known groups to a particular ACL block (especially with ALLOW vs DENY vs BLOCK) opens up a way to encode a bitstream that can be "ACKed" on the other side by modifying again.
+
+Since this is an export risk, it remains unimplemented at this time, and all such changes would need some sort of "opt-in/out" policy for different Trade Compliance departments to rule on for risk acceptance in future.
+
+A complicated list of dos and do-nots would naturally make code a lot more complicated and less maintainable in future, so is probably not desired.
+
+### Above Example AI implementation directives
 
 Keep the generic origin result at `READ`. Authorise the specific operation through a typed ACL-edit validator at the access-update boundary. Compare the complete proposed change with the stored ACL, allow only enumerated operations and canonical IDs, and apply ordinary Gerrit authority and project-state checks. Reject new or renamed ref patterns, arbitrary text, reviewer filters and mixed or unrelated changes. A raw `refs/meta/config` push cannot obtain this exception. `NONE` offers no ACL-edit exception.
 
@@ -109,6 +153,16 @@ The following names describe proposed interfaces, not existing Gerrit APIs.
 | Prevent repository or review content leaving through plugin-owned channels. | Expose project classification and disclosure decisions separately from origin access. Apply them at each channel's enqueue, publish or transfer boundary. An authorised reader's IP does not authorise a Slack channel, webhook or backup destination. These plugin-owned decisions need no general core payload filter. |
 
 ## Outbound notification policy
+
+Because notifications in gerrit can contain sensitive information such as repos diff, or review commentary that is essentially unbounded length arbitrary text; these disclosures also need to be managed.
+
+Email is by default considered untrusted - most email is stored on cloud servers run by third party providers which might violate export controls; or at minimum would require meetings between trade compliance people and (say for 3E002) signed TSRs.
+
+Slack has similar problems.
+
+Webhooks can vary since we can control the endpoints; so we need to allow-list different webhooks for different ECCNs.
+
+### AI implementation directives
 
 Keep disclosure rules in the site-wide trade-compliance catalogue, in a section separate from client CIDRs. Each ECCN profile specifies independent permissions for email, Slack and generic webhooks. Granting full email for a profile gives no permission to send full Slack messages or webhook payloads. Site policy controls these grants. Plugin and project settings may select recipients, configure credentials and further limit delivery.
 
@@ -136,7 +190,7 @@ Capture the policy decision at notification creation. New notifications pick up 
 | gitiles | Adapt access tests to module installation and verify existing permission checks. |
 | go-import, reviewnotes | Keep project visibility filtering and the administrator-only review-notes command respectively. Neither requires a new origin API dependency for its existing behaviour. |
 
-## Acceptance
+## AI directives for acceptance testing
 
 Run the 3.14.5 access cases against the base server with the module installed. Exercise SSH, direct HTTP, trusted forwarded HTTP and anonymous requests from denied, read-only and writable ranges. Cross these with ordinary ACL denial and native project read-only state. Verify hidden listings, ref filtering, fetch, push, review and config mutations, classification inheritance and all classification update paths. Verify disabled optional subnet settings have no effect.
 

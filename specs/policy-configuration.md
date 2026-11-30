@@ -1,5 +1,7 @@
 # Policy configuration and evaluation for Gerrit 3.14.5
 
+This file is mostly AI generated and for consumption by AI.
+
 This is the proposed implementation contract for [tcauth](top-level.md). Project classification keys, CIDR rules and replication approvals follow the 3.14.5 port. The group keys, channel-specific grants and subnet feature switch below are proposed module interfaces. Examples use documentation addresses and illustrative approvals.
 
 ## Files and authority
