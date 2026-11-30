@@ -65,6 +65,24 @@ The query uses the originating request even when Gerrit evaluates another accoun
 
 For example, a native read-only project may return `WRITE` for an office IP while Gerrit still rejects a push. Every caller must also respect the project state and the ordinary checks for its operation.
 
+## SSH public key comments
+
+Gerrit stores ssh public keys and allows users to specify them when creating keys. Ideally this would be removed completely, but they can be useful for audit purposes.
+
+This module aims to stop people pushing keys from locations that are allowed to read from certain export controlled repositories.
+
+Trade compliance can again decide on the risk of this, but each ECCN can state whether key comments should be redacted or not. The default should preserve comments so a null-config does not do any redaction.
+
+Since this is an account operation and thus has no project and depends only on the subnet's access, irrespective of group membership or project ACLs.
+
+If the client's subnet can read **any** such ECCN (`READ` or `WRITE` under that profile's most-specific CIDR), this plugin will replace any public key comment with `<remote-user>@<remote-ip>` as the entire comment on a new key, ignoring whatever was given on the command.
+
+This uses the authenticated client's Gerrit username and resolved numeric client address.
+
+### AI implementation directives
+
+Apply the decision before the first key write, including when an administrator creates an account with an initial key. Duplicate submissions follow Gerrit's existing behaviour. Listings and add/remove notifications use the stored key directly. See the [write-path contract and test cases](policy-configuration.md#ssh-public-key-registration).
+
 
 ## Initial module
 
@@ -146,6 +164,7 @@ The following names describe proposed interfaces, not existing Gerrit APIs.
 
 | Behaviour required for parity | Integration point |
 |---|---|
+| Control the comment stored on a newly registered SSH public key. | Add a core account-key registration hook after duplicate detection and before persistence in `VersionedAuthorizedKeys`. Core preserves comments by default. The module supplies the origin-based decision. |
 | Suppress restricted change email using the disclosure decision at notification creation, including queued mail. | Add a project-aware notification policy hook to core at creation, **before enqueue**. Carry its immutable decision into the send job and honour it before rendering or delivery. A validator invoked after rendering cannot reconstruct the earlier decision. |
 | Deliver SSH events according to the subscriber's origin and current project, branch and change visibility. | Capture a subscriber-origin value at registration in `StreamEvents` and expose it through `UserScopedEventListener` to `EventBroker` at dispatch. A replacement dispatcher can perform visibility checks once it has this context. Preserve private-change and missing/deleted-change handling. |
 | Preserve origin across other asynchronous request continuations, while allowing specific server work. | Where existing request scoping is insufficient, expose a transport-neutral origin on core `RequestContext` with explicit capture and restoration at executor boundaries. Keep trusted autonomous work distinct from work submitted by a remote caller. |

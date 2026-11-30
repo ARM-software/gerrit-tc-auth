@@ -9,7 +9,7 @@ This is the proposed implementation contract for [tcauth](top-level.md). Project
 | Location | Contents | Reader and refresh |
 |---|---|---|
 | `$site/etc/gerrit.config` | Module installation, catalogue path, polling interval, local-origin settings and optional features | Read at daemon startup. Restart after changing these settings. |
-| `$site/etc/trade-compliance.config` by default | ECCN profiles, network and group rules, email/Slack grants, webhook endpoint rules | Module loads at startup, then polls for a newer modification time. Requests use the published in-memory snapshot. |
+| `$site/etc/trade-compliance.config` by default | ECCN profiles, network and group rules, SSH key comment policy, email/Slack grants, webhook endpoint rules | Module loads at startup, then polls for a newer modification time. Requests use the published in-memory snapshot. |
 | Each project's `refs/meta/config:project.config` | Classification assignments and inherited removals | Read through Gerrit's project cache when resolving effective policy. Ancestor config changes and reparenting affect descendants. |
 | `$site/etc/replication-trade-compliance.config` | Approved backup destinations by classification | Replication plugin reloads on modification-time change and consults approvals at scheduling and execution. |
 | `$site/etc/access-ipsubnet.config` and the project's optional subnet stanza | Independent subnet rules, only when the site opts in | Optional compatibility provider loads site rules at startup and on `gerrit reload-config`. Project rules follow Gerrit's project cache. |
@@ -44,6 +44,7 @@ Use UTF-8 Git configuration syntax. Section and key names follow Git case rules.
 
 [profile "3E002"]
     access = 192.0.2.0/24 READ
+    allowSshKeyComments = false
 
 [notification "3E001 (US)"]
     email = FULL
@@ -58,6 +59,7 @@ Use UTF-8 Git configuration syntax. Section and key names follow Git case rules.
 | Key | Cardinality and semantics |
 |---|---|
 | `profile.access` | One or more per profile. Each value is a literal IPv4/IPv6 CIDR, whitespace, then `NONE`, `READ` or `WRITE`. Mask host bits and reject duplicate normalised prefixes. Longest matching prefix wins within each profile. No match gives `NONE`. |
+| `profile.allowSshKeyComments` | Optional boolean, default `true`. When `false`, replace the comment on new keys submitted from any subnet this profile allows to read. |
 | `profile.allowGroup`, `profile.denyGroup` | Optional, repeatable. Values are Gerrit group UUIDs, including backend IDs such as `global:Registered-Users`. Treat each list as a set. An ID in both sets is denied. Use Gerrit's effective membership, including nested groups. |
 | `profile.groupDefault` | Exactly one `yes` or `no` when either set is populated. Evaluate deny match, then allow match, then default. Both sets absent means allow. Reject a default of `no` with empty sets as contradictory. A required membership lookup failure denies the subject. |
 | `notification.email`, `notification.slack` | Optional scalars for the named profile. Values are `FULL`, `METADATA_ONLY` or `DENY`. Missing email defaults to `DENY`. Email also suppresses `METADATA_ONLY` until a safe metadata template exists. Missing Slack defaults to `METADATA_ONLY`. |
@@ -101,6 +103,18 @@ Group membership comes from Gerrit's group backend at authorisation time. When a
 | Email, Slack and webhooks | At creation, before enqueue, capture the disclosure decision, generation and, for each webhook, exact destination. Suppress `DENY`; project approved metadata before queueing a restricted plugin payload. Preserve field shapes and discard disallowed free text. Bind retries to the captured result and endpoint. New notifications consult current policy. |
 | Replication | Consult current effective classifications and backup approvals before persistence/scheduling and again against the actual destination immediately before transport. Re-evaluate retries, recovered tasks, failover, remote creation and HEAD updates. Remote deletion cleanup may proceed after source deletion. |
 | Git-backed public broadcast | At publish and retrieval, including cache hits, require the broadcast source project to be currently and demonstrably unclassified. |
+
+## SSH public key registration
+
+The proposed core hook applies to user-submitted keys in the shared account key write path. Both `AddSshKey` and `CreateAccount` use `VersionedAuthorizedKeys`, including through the SSH commands `set-account` and `create-account`. Keep the ECCN catalogue in the module. Core exposes a decision to preserve the comment or supply a replacement, with preservation as the default when no provider is installed.
+
+1. Retain the branch's existing validation and duplicate semantics. Gerrit 3.14.5 compares the trimmed submitted key line, including the comment. Mainline compares the algorithm and encoded key. If Gerrit would return an existing entry, return it untouched. Internal repair of an already stored key is outside this registration hook.
+2. For a new entry, evaluate one published catalogue snapshot using the resolved request IP. For each profile with `allowSshKeyComments = false`, evaluate its existing `access` CIDRs independently. Any `READ` or `WRITE` match requires replacement. A more-specific `NONE` or no match excludes only that profile. A known address with no triggering profile keeps the submitted comment. This evaluation needs neither a repository lookup nor a user eligibility check.
+3. When replacement is required, rebuild the validated key line with the same algorithm and encoded key and the single comment `<remote-user>@<remote-ip>`. Discard the whole original suffix, including any spaces and trailing words. Use the submitting actor's username even when acting on another account, and the same numeric client address used for the policy decision. Preserve the key's other attributes, including expiry where supported. Write only the resulting entry to `All-Users`. Reads, notifications and subsequent policy changes require no further transformation.
+
+Use the last valid snapshot on reload failure. If the module cannot establish the policy decision or construct a required replacement from a verified actor and address, fail the key addition before writing the key.
+
+With the example catalogue, an admin named `alice` adding a key for `bob` from `192.0.2.130` stores `alice@192.0.2.130` because the subnet can read `3E002`. Test this over direct SSH and trusted forwarded HTTP, for existing-account and initial-key registration. Verify the stored key, API response and add/remove mail omit every word of a supplied multiword comment and retain the same key fingerprint. Cover a write grant, a more-specific denial, overlapping profiles, omitted settings, and a duplicate that leaves the existing entry and expiry intact.
 
 ## Git service audit
 
